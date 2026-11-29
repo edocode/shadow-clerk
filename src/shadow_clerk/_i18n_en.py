@@ -634,7 +634,7 @@ STRINGS_EN: dict[str, str] = {
     "dash.talk_route": "Send Claude's voice to",
     "dash.talk_route_none": "(none — only you hear it)",
     "dash.talk_route_reload": "Reload",
-    "dash.talk_route_unavailable": "Not available here (requires PipeWire)",
+    "dash.talk_route_unavailable": "Not available here (requires PipeWire on Linux, or macOS)",
     "dash.talk_route_connected": "connected",
     "dash.talk_route_disconnected": "not connected",
     "dash.talk_edit_personas": "Edit personas",

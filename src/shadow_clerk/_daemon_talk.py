@@ -21,7 +21,6 @@ from shadow_clerk._daemon_talk_prompt import (filler_phrase, probe_phrase, reque
                                               yield_phrase)
 from shadow_clerk._daemon_talk_speech import BrowserSpeech
 from shadow_clerk._daemon_tts import TtsBackend, TtsError, TtsPlayer, make_backend, make_player
-from shadow_clerk._daemon_tts_pipewire import PwCatSink
 from shadow_clerk._daemon_tts_piper import make_foreign_backend
 from shadow_clerk.domain import (EchoFilter, Language, SayText, SpeechTab, SpokenSpan, Speaker, TalkPersona, TalkVoice,
                                  TranscriptLine)
@@ -176,7 +175,7 @@ class TalkDriver:
                  foreign_factory: Callable[[dict], TtsBackend | None] = make_foreign_backend,
                  engine_factory: Callable[[str], TalkEngine] = make_engine,
                  route_factory: Callable[[], TalkRoute] = make_route,
-                 sink_factory: Callable[[], Any] = PwCatSink,
+                 sink_factory: Callable[[], Any] | None = None,
                  clock: Callable[[], str] = now_timestamp,
                  speech: BrowserSpeech | None = None,
                  heard_language: Callable[[], str | None] = lambda: None,
@@ -254,7 +253,7 @@ class TalkDriver:
                 route_obj = self._route_factory()
                 if not route_obj.available():
                     raise TalkStartError(t("talk.route_unavailable"))
-                sink = self._sink_factory()
+                sink = self._sink_factory() if self._sink_factory else route_obj.make_sink(route)
                 try:
                     source_port = sink.start()
                 except TtsError as e:

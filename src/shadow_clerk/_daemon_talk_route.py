@@ -2,6 +2,10 @@
 
 PipeWire では物理マイクに書き込めないが、ひとつの入力ポートに複数のリンクがつながると足し合わされる。
 TTS の再生ストリームを会議アプリの録音ストリームにもつなげば、マイクの音と一緒に相手へ届く。
+
+macOS ではアプリの録音ストリームを外からつなげない。代わりに仮想の出力デバイス（BlackHole 16ch など）に鳴らし、
+会議アプリのマイクをそのデバイスにする。Core Audio は同じデバイスへの複数アプリの出力を足し合わせるので、
+マイクの音を別のアプリ（LadioCast など）で同じデバイスに流せば、相手には両方が届く。
 """
 from __future__ import annotations
 
@@ -12,7 +16,9 @@ import shutil
 import subprocess
 import sys
 import threading
-from typing import Callable, Protocol
+from typing import Any, Callable, Protocol
+
+import numpy as np
 
 from shadow_clerk.domain import RouteTarget
 
@@ -32,6 +38,7 @@ class TalkRoute(Protocol):
     def connect(self, app: str, source_port: str) -> None: ...
     def disconnect(self) -> None: ...
     def status(self) -> dict: ...
+    def make_sink(self, app: str) -> Any: ...
 
 
 class NullRoute:
@@ -51,6 +58,9 @@ class NullRoute:
 
     def status(self) -> dict:
         return {"app": "", "connected": False}
+
+    def make_sink(self, app: str) -> Any:
+        raise RuntimeError("NullRoute has no sink")
 
 
 def _props(obj: dict) -> dict:
@@ -206,10 +216,78 @@ class PipeWireRoute:
     def status(self) -> dict:
         return {"app": self._app, "connected": self._connected}
 
+    def make_sink(self, app: str) -> Any:
+        from shadow_clerk._daemon_tts_pipewire import PwCatSink
+        return PwCatSink()
+
+
+def _output_devices() -> list[dict]:
+    import sounddevice as sd
+    return [d for d in sd.query_devices() if d["max_output_channels"] > 0]
+
+
+class DeviceRoute:
+    """macOS: 会議アプリがマイクとして使う出力デバイスに鳴らす。届ける先（app）はデバイス名"""
+
+    def __init__(self, devices: Callable[[], list[dict]] = _output_devices) -> None:
+        self._devices = devices
+        self._app = ""
+        self._connected = False
+
+    def available(self) -> bool:
+        return True
+
+    def targets(self) -> list[RouteTarget]:
+        try:
+            devs = self._devices()
+        except Exception as e:  # PortAudio が初期化できない環境でも候補なしで返す
+            logger.warning("talk: 出力デバイスを読めません: %s", e)
+            return []
+        return [RouteTarget(str(d["name"]), i, str(d["name"])) for i, d in enumerate(devs)]
+
+    def connect(self, app: str, source_port: str) -> None:
+        self._app = app
+        self._connected = any(t.app == app for t in self.targets())
+        if not self._connected:
+            logger.warning("talk: 届ける先のデバイス %r が見つかりません", app)
+
+    def disconnect(self) -> None:
+        self._app, self._connected = "", False
+
+    def status(self) -> dict:
+        return {"app": self._app, "connected": self._connected}
+
+    def make_sink(self, app: str) -> Any:
+        return DeviceSink(app)
+
+
+class DeviceSink:
+    """届ける先のデバイスと、自分が聞く出力（talk_output_devices、空ならデフォルト出力）の両方に鳴らす"""
+
+    def __init__(self, device: str, play_factory: Callable[[list[str], bool], Callable[..., None]] | None = None,
+                 config_loader: Callable[[], dict] | None = None) -> None:
+        from shadow_clerk._daemon_config import load_config
+        from shadow_clerk._daemon_tts import play_on_devices
+        self._device = device
+        self._play_factory = play_factory or play_on_devices
+        self._config_loader = config_loader or load_config
+
+    def start(self) -> str:
+        return self._device
+
+    def play(self, pcm: np.ndarray, sr: int, should_stop: Callable[[], bool]) -> None:
+        own = [n for n in self._config_loader().get("talk_output_devices") or [] if n != self._device]
+        self._play_factory([self._device, *own], not own)(pcm, sr, should_stop)
+
+    def stop(self) -> None:
+        pass  # 再生は文ごとに開いて閉じる。止めるのは player の should_stop
+
 
 def make_route() -> TalkRoute:
     if sys.platform.startswith("linux"):
         route = PipeWireRoute()
         if route.available():
             return route
+    if sys.platform == "darwin":
+        return DeviceRoute()
     return NullRoute()
