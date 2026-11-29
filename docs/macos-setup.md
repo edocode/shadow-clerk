@@ -131,6 +131,13 @@ This sends Claude's voice in "Talk with Claude" to the other participants too. T
 
    ```bash
    brew install blackhole-16ch
+   sudo killall coreaudiod   # load the new device
+   ```
+
+   With two BlackHole devices, auto-detection may pick the wrong one for the other participants, so name it in `config.yaml` and restart clerk-daemon:
+
+   ```yaml
+   monitor_device: BlackHole 2ch
    ```
 
 2. In LadioCast, set **Input 1** to **MacBook Air Microphone** and **Output Main** to **BlackHole 16ch**. Make sure the **Main** button of Input 1 is lit. Keep LadioCast open during the meeting.

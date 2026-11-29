@@ -131,6 +131,13 @@ clerk-daemon
 
    ```bash
    brew install blackhole-16ch
+   sudo killall coreaudiod   # 新しいデバイスを読み込ませる
+   ```
+
+   BlackHole が2つになると、相手の声を拾うデバイスの自動検出がどちらを選ぶか決まらないので、`config.yaml` で指定します。足したら clerk-daemon を起動し直します。
+
+   ```yaml
+   monitor_device: BlackHole 2ch
    ```
 
 2. LadioCast を起動し、**Input 1** を **MacBook Air のマイク** に、**Output Main** を **BlackHole 16ch** にします。Input 1 の **Main** ボタンが点いていることを確かめます。会議の間は LadioCast を開いたままにします。
