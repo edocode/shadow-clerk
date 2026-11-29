@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import sys
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"
 
 
 def is_microsoft_store_python() -> bool:
