@@ -122,7 +122,7 @@ To start the daemon when you sign in, copy the **Shadow Clerk** shortcut into th
 
 macOS cannot record what other apps play, so the monitor (the other participants' voices) is captured through a virtual audio driver. [BlackHole](https://github.com/ExistentialAudio/BlackHole) is detected automatically; any other driver works if you set `monitor_device` to its name.
 
-For a step-by-step walkthrough with screenshots, including earphones and troubleshooting, see [docs/macos-setup.md](docs/macos-setup.md).
+For a step-by-step walkthrough with screenshots, including earphones and troubleshooting, see [docs/macos-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md).
 
 #### Prerequisites
 
@@ -190,7 +190,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | [Mishearing hints](#optional-mishearing-hints) (`リプロイ(でぷろい?)`, Japanese) | `kana-hint` extra | — | — | `kana_hint` |
 | [Browser screenshots](#browser-screenshots) in the transcript | Chrome extension in `extension/` | — | — | — |
 
-See the [Feature Tour](docs/feature-tour.en.md) for a visual walkthrough with screenshots.
+See the [Feature Tour](https://github.com/edocode/shadow-clerk/blob/main/docs/feature-tour.en.md) for a visual walkthrough with screenshots.
 
 ## Setup
 
@@ -502,7 +502,7 @@ gcal_buffer_minutes: 2        # Send start_meeting this many minutes before an e
 gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
 ```
 
-See [docs/google-calendar-setup.md](docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
+See [docs/google-calendar-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
 
 ### Optional: Pronunciation feedback
 
@@ -1007,7 +1007,7 @@ An AI assistant (`claude` or `codex`) can run inside a PTY on the dashboard's **
 
 ### Browser screenshots
 
-A small Chrome extension in [`extension/`](extension/) captures the visible tab — a shared screen in a browser meeting, say — or, through the daemon, the whole screen, saves the image in the data directory, and adds a `[画面]` line to the transcript being recorded, so the image sits on the same timeline as the speech. Load it unpacked from `chrome://extensions`; see [extension/README.md](extension/README.md) for installation, settings and what gets written.
+A small Chrome extension in [`extension/`](https://github.com/edocode/shadow-clerk/tree/main/extension) captures the visible tab — a shared screen in a browser meeting, say — or, through the daemon, the whole screen, saves the image in the data directory, and adds a `[画面]` line to the transcript being recorded, so the image sits on the same timeline as the speech. Load it unpacked from `chrome://extensions`; see [extension/README.md](https://github.com/edocode/shadow-clerk/blob/main/extension/README.md) for installation, settings and what gets written.
 
 ## Configuration
 
@@ -1083,7 +1083,7 @@ clerk-util write-config-value auto_translate true     # Enable auto-translation
 
 ## File structure
 
-The data directory (the source layout is in [SPEC.md](SPEC.md)):
+The data directory (the source layout is in [SPEC.md](https://github.com/edocode/shadow-clerk/blob/main/SPEC.md)):
 
 ```
 ~/.local/share/shadow-clerk/           # Runtime data

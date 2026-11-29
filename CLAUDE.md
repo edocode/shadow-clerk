@@ -144,6 +144,7 @@ glossary and `misheard.tsv` exist for exactly that.
 ## Documentation
 
 - `README.md` (English, primary) / `README.ja.md` (Japanese)
+- `README.md` is also the PyPI description, where relative links don't resolve: link repository files with absolute `https://github.com/edocode/shadow-clerk/blob/main/...` URLs (in-page `#anchors` are fine)
 - `SPEC.md` — Detailed Japanese technical spec with Mermaid diagrams
 
 ## User Preferences
