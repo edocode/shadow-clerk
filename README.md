@@ -869,7 +869,7 @@ choices are output devices instead. Make a second virtual device (such as BlackH
 microphone, play your microphone into it with a free app such as LadioCast, and pick that device under **Send
 Claude's voice to**. Core Audio adds up what several apps play to one device, so the other participants hear both.
 Claude's voice also plays to `talk_output_devices` (empty = the system output) so you hear it. Step by step:
-[macOS setup, step 6](docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting). On other platforms the
+[macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting). On other platforms the
 option is disabled.
 
 While a meeting app is chosen, the other participants are transcribed as `[Others]` again, so Claude can follow
