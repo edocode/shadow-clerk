@@ -8,7 +8,7 @@
 Web会議の音声（自分のマイクとスピーカー出力）をリアルタイムで録音・文字起こしするツール。翻訳や議事録生成もできる。さらに次のこともできる:
 
 - **AI コンソール**で AI アシスタント（Claude Code または Codex）を会議に同席させ、進行中に不明点を指摘させたり、議事録を書かせたりする
-- **Claude と声で議論する**（VOICEVOX で読み上げ）。Linux + PipeWire なら Claude の声を会議アプリに流せる
+- **Claude と声で議論する**（VOICEVOX で読み上げ）。Claude の声を会議アプリに流すこともできる（Linux は PipeWire、macOS / Windows は仮想オーディオデバイス経由）
 - **Google カレンダー**の予定に合わせて会議セッションを開始・終了する
 - Chrome 拡張で**スクリーンショット**（ブラウザのタブか画面全体）を transcript の時系列に差し込む
 
@@ -162,7 +162,7 @@ brew install blackhole-2ch                            # または BlackHole 配�
 - **許可**（システム設定 → プライバシーとセキュリティ）: 起動するターミナルに **マイク**。Push-to-Talk を使うなら **アクセシビリティ** と **入力監視**。拡張機能の画面全体スクリーンショットを使うなら **画面収録**
 - **`voice_command_key`**: Mac のキーボードには `f23` も Menu キーもありません。`alt_r`（右 Option）などの修飾キー、`f13`〜`f20`、または `null` にします
 - **データディレクトリ**: Linux と同じ `~/.local/share/shadow-clerk`
-- **Claude と会議**: Claude の声を会議アプリに流す機能は PipeWire が必要なため、macOS では無効です
+- **Claude と会議**: Claude の声を会議アプリに流す機能は、PipeWire の代わりに仮想オーディオデバイス（BlackHole）を使う。[Claude と会議](#claude-と会議)を参照
 - **Docker**: 非対応（イメージは Linux の PulseAudio ソケットを前提にしています）
 
 ## 機能と必要なもの
@@ -185,7 +185,7 @@ brew install blackhole-2ch                            # または BlackHole 配�
 | [誤字訂正](#オプション-誤字訂正翻訳前補正) (翻訳前) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI コンソール](#ai-コンソール)（会議アシスタント） | Claude Code または Codex の CLI、`clerk-util install-skill` で入れるスキル | — | — | `auto_analyze`, `ai_assistant_command` |
 | [Claude と会議](#claude-と会議) | Claude Code の CLI、起動済みの VOICEVOX エンジン | — | — | `talk_*` |
-| Claude の声を会議アプリに届ける | Linux + PipeWire（`pw-dump`・`pw-link`・`pw-cat`） | — | — | `talk_route_app` |
+| Claude の声を会議アプリに届ける | Linux + PipeWire（`pw-dump`・`pw-link`・`pw-cat`）/ macOS・Windows は仮想オーディオデバイス（BlackHole・VB-CABLE） | — | — | `talk_route_app` |
 | [話者分離](#オプション-話者分離)（相手側に `[相手A]`, `[相手B]`… を付与、名前付け、声紋、会議中の名前表示） | `diarization` extra | — | — | `speaker_diarization`, `speaker_enrollment` |
 | [Google Calendar](#オプション-google-calendar-連携)（会議の自動開始・終了、参加予定者） | `gcal` extra、OAuth 認証情報 | — | — | `gcal_integration`, `gcal_credentials_file` |
 | [発音フィードバック](#オプション-発音フィードバック)（音素レベル、英語・日本語、`clerk-practice` 用） | `pronounce` extra | — | — | `pronounce_enabled` |

@@ -8,7 +8,7 @@
 A tool that records web meeting audio (your microphone and the speaker output) in real time and transcribes it, with live translation and meeting minutes. On top of that it can:
 
 - run an AI assistant (Claude Code or Codex) beside the meeting in the **AI Console**, which points out open questions as the meeting goes and can write the minutes;
-- let you **talk a topic through with Claude** by voice (VOICEVOX speech), and on Linux with PipeWire send Claude's voice into a meeting app;
+- let you **talk a topic through with Claude** by voice (VOICEVOX speech), and send Claude's voice into a meeting app (Linux with PipeWire, macOS or Windows with a virtual audio device);
 - start and end meeting sessions from **Google Calendar**;
 - put **screenshots** (a browser tab or the whole screen) on the transcript timeline with a Chrome extension.
 
@@ -162,7 +162,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 - **Permissions** (System Settings → Privacy & Security): **Microphone** for the terminal you launch from; **Accessibility** and **Input Monitoring** for Push-to-Talk; **Screen Recording** for the extension's whole-screen screenshots.
 - **`voice_command_key`**: Mac keyboards have no `f23` or Menu key. Set it to `alt_r` (right Option), another modifier, `f13`–`f20`, or `null`.
 - **Data directory**: `~/.local/share/shadow-clerk`, the same as Linux.
-- **Talk with Claude**: sending Claude's voice into a meeting app needs PipeWire, so that option is disabled on macOS.
+- **Talk with Claude**: sending Claude's voice into a meeting app uses a virtual audio device (BlackHole) instead of PipeWire. See [Talk with Claude](#talk-with-claude).
 - **Docker**: not supported (the image expects a Linux PulseAudio socket).
 
 ## Features and requirements
@@ -185,7 +185,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | [Spell check](#optional-spell-check-pre-translation-correction) (pre-translation) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI Console](#ai-console) (meeting assistant) | Claude Code or Codex CLI, skill from `clerk-util install-skill` | — | — | `auto_analyze`, `ai_assistant_command` |
 | [Talk with Claude](#talk-with-claude) | Claude Code CLI, a running VOICEVOX engine | — | — | `talk_*` |
-| Send Claude's voice into a meeting app | Linux with PipeWire (`pw-dump`, `pw-link`, `pw-cat`) | — | — | `talk_route_app` |
+| Send Claude's voice into a meeting app | Linux with PipeWire (`pw-dump`, `pw-link`, `pw-cat`); macOS or Windows with a virtual audio device (BlackHole / VB-CABLE) | — | — | `talk_route_app` |
 | [Speaker diarization](#optional-speaker-diarization) (`[相手A]`, `[相手B]`… on the remote side, naming, voiceprints, names during the meeting) | `diarization` extra | — | — | `speaker_diarization`, `speaker_enrollment` |
 | [Google Calendar](#optional-google-calendar-integration) (auto start/end, expected attendees) | `gcal` extra, OAuth credentials | — | — | `gcal_integration`, `gcal_credentials_file` |
 | [Pronunciation feedback](#optional-pronunciation-feedback) (phoneme-level, English and Japanese, for `clerk-practice`) | `pronounce` extra | — | — | `pronounce_enabled` |
