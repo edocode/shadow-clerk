@@ -525,12 +525,12 @@ This uses your existing Claude Code OAuth login. No extra setup needed — trans
 
 ## Docker
 
-Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。Linux ホストで PulseAudio / PipeWire が動いていることが前提です。
+Docker runs shadow-clerk without setting up Python or PortAudio. The Linux host must be running PulseAudio or PipeWire.
 
-### shadow-clerk 単体
+### shadow-clerk only
 
 ```bash
-# イメージをビルドして起動（フォアグラウンド）
+# Build the image and run it (foreground)
 docker build -t shadow-clerk .
 docker run --rm \
   -p 8765:8765 \
@@ -541,52 +541,52 @@ docker run --rm \
   shadow-clerk
 ```
 
-ダッシュボードは <http://localhost:8765> で開けます。
+The dashboard is at <http://localhost:8765>.
 
-### VOICEVOX 込みで docker-compose
+### docker-compose with VOICEVOX
 
-`docker-compose.yml` は shadow-clerk と [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) をまとめて起動します。
+`docker-compose.yml` starts shadow-clerk together with [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine).
 
 ```bash
-# 起動（初回はビルドに数分かかります）
+# Start (the first run takes a few minutes to build)
 docker compose up
 ```
 
-起動後、ダッシュボードの **Settings → talk_voicevox_url** を `http://voicevox:50021` に変更するか、`data/config.yaml` に次の行を追加してください：
+Once it is up, set **Settings → talk_voicevox_url** in the dashboard to `http://voicevox:50021`, or add this line to `data/config.yaml`:
 
 ```yaml
 talk_voicevox_url: http://voicevox:50021
 ```
 
-ローカルインストール時と同じ `~/.local/share/shadow-clerk/` をマウントするため、設定・文字起こし・翻訳・要約を共有できます。
+It mounts the same `~/.local/share/shadow-clerk/` as a local install, so settings, transcripts, translations and summaries are shared.
 
-#### PulseAudio ソケットのパスについて
+#### PulseAudio socket path
 
-`docker-compose.yml` は `${UID}` を参照します（未設定時は `1000`）。シェルが `UID` をエクスポートしていない場合は次のように指定してください：
+`docker-compose.yml` uses `${UID}` (`1000` when unset). If your shell does not export `UID`, pass it explicitly:
 
 ```bash
 UID=$(id -u) docker compose up
 ```
 
-または `.env` ファイルを作成しておくと毎回不要です：
+Or create a `.env` file so you don't have to every time:
 
 ```
-UID=1001   # id -u の値に合わせる
+UID=1001   # the output of id -u
 ```
 
-#### PipeWire を使っている場合
+#### With PipeWire
 
-PipeWire の PulseAudio 互換ソケットを使います。パスを確認して `docker-compose.yml` の `volumes` と `PULSE_SERVER` を置き換えてください：
+shadow-clerk uses PipeWire's PulseAudio-compatible socket. Check its path, and if it differs, replace `volumes` and `PULSE_SERVER` in `docker-compose.yml`:
 
 ```bash
-ls /run/user/$(id -u)/pulse/native   # このファイルがあれば PipeWire が PulseAudio 互換ソケットを提供中
+ls /run/user/$(id -u)/pulse/native   # if this file exists, PipeWire provides the PulseAudio-compatible socket
 ```
 
-ソケットが存在すれば、上記の PulseAudio 設定がそのまま動きます。
+If the socket is there, the PulseAudio settings above work as they are.
 
-#### GPU（CUDA）でより速い文字起こし
+#### Faster transcription on a GPU (CUDA)
 
-`docker-compose.yml` の `shadow-clerk` サービスに次を追加し、`clerk-daemon` のオプションに `--device cuda` を加えてください：
+Add the following to the `shadow-clerk` service in `docker-compose.yml`, adding `--device cuda` to the `clerk-daemon` options:
 
 ```yaml
     deploy:
