@@ -28,7 +28,7 @@ Available on PyPI: <https://pypi.org/project/shadow-clerk/>
 - [Setup](#setup)
 - [Docker](#docker)
 - [Usage](#usage)
-  - [Starting the daemon](#starting-the-daemon) · [Recording & transcription](#recording--transcription) · [Audio device selection](#audio-device-selection) · [Audio level meters](#audio-level-meters)
+  - [Starting the daemon](#starting-the-daemon) · [Audio device selection](#audio-device-selection) · [Audio level meters](#audio-level-meters)
   - [Dashboard](#dashboard) · [Voice commands](#voice-commands) · [CLI options](#cli-options) · [clerk-util subcommands](#clerk-util-subcommands)
   - [Translation & Summary Providers](#translation--summary-providers) · [Talk with Claude](#talk-with-claude) · [Meeting minutes](#meeting-minutes) · [AI Console](#ai-console) · [Browser screenshots](#browser-screenshots)
 - [Configuration](#configuration)
@@ -166,9 +166,9 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | Feature | Requires | Quality | Speed | Related settings |
 |---|---|:---:|:---:|---|
 | Transcription (default) | faster-whisper (included) | 3 | 4 | `default_model`, `default_language` |
-| Transcription (Kotoba-Whisper) | Same (auto-downloaded on first use) | 5 | 3 | `japanese_asr_model: kotoba-whisper` |
-| Transcription (ReazonSpeech) | `uv sync --extra reazonspeech` | 5 | 4 | `japanese_asr_model: reazonspeech-k2` |
-| Transcription (Moonshine Voice) | `uv sync --extra moonshine` | 4 | 5 | `asr_engine: moonshine` |
+| [Transcription (Kotoba-Whisper)](#optional-asr-models) | Same (auto-downloaded on first use) | 5 | 3 | `japanese_asr_model: kotoba-whisper` |
+| [Transcription (ReazonSpeech)](#optional-asr-models) | `reazonspeech` extra | 5 | 4 | `japanese_asr_model: reazonspeech-k2` |
+| [Transcription (Moonshine Voice)](#optional-asr-models) | `moonshine` extra | 4 | 5 | `asr_engine: moonshine` |
 | Interim transcription | Same | 2 | 5 | `interim_transcription: true`, `interim_model` |
 | Translation (LibreTranslate) | LibreTranslate server | 2 | 4 | `translation_provider: libretranslate` |
 | Translation (OpenAI compatible API) | OpenAI compatible API | 3-5 | 2-5 | `translation_provider: api`, `api_endpoint`, `api_model` |
@@ -178,7 +178,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | Summary (OpenAI compatible API) | OpenAI compatible API | 3-5 | 2-5 | `llm_provider: api`, `api_endpoint`, `api_model` |
 | Voice commands (PTT) | None (built-in) | — | — | `voice_command_key` |
 | Voice commands (LLM matching) | OpenAI compatible API | — | — | `llm_provider: api`, `api_endpoint`, `api_model` |
-| Spell check (pre-translation) | transformers (auto-downloaded on first use) | — | — | `libretranslate_spell_check: true` |
+| [Spell check](#optional-spell-check-pre-translation-correction) (pre-translation) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI Console](#ai-console) (meeting assistant) | Claude Code or Codex CLI, skill from `clerk-util install-skill` | — | — | `auto_analyze`, `ai_assistant_command` |
 | [Talk with Claude](#talk-with-claude) | Claude Code CLI, a running VOICEVOX engine | — | — | `talk_*` |
 | Send Claude's voice into a meeting app | Linux with PipeWire (`pw-dump`, `pw-link`, `pw-cat`) | — | — | `talk_route_app` |
@@ -187,8 +187,6 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | [Pronunciation feedback](#optional-pronunciation-feedback) (phoneme-level, English and Japanese, for `clerk-practice`) | `pronounce` extra | — | — | `pronounce_enabled` |
 | [Mishearing hints](#optional-mishearing-hints) (`リプロイ(でぷろい?)`, Japanese) | `kana-hint` extra | — | — | `kana_hint` |
 | [Browser screenshots](#browser-screenshots) in the transcript | Chrome extension in `extension/` | — | — | — |
-
-**Minimal setup without LLM:** Transcription + LibreTranslate translation requires no external API or Claude Code. Everything runs locally.
 
 See the [Feature Tour](docs/feature-tour.en.md) for a visual walkthrough with screenshots.
 
@@ -204,21 +202,26 @@ On Windows no system package is needed — the `sounddevice` wheel ships PortAud
 
 ### 2. Install
 
-Install from PyPI:
+From PyPI, with the extras you want:
 
-|  | Command |
+```bash
+uv tool install shadow-clerk                        # transcription only
+uv tool install "shadow-clerk[gcal,diarization]"    # with extras
+# every extra:
+uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint,piper]" \
+  --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"
+```
+
+| Extra | Adds |
 |---|---|
-| Basic | `uv tool install shadow-clerk` |
-| + ReazonSpeech | `uv tool install "shadow-clerk[reazonspeech]" --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"` |
-| + Spell check | `uv tool install "shadow-clerk[spell-check]"` |
-| + Both (ReazonSpeech + Spell check) | `uv tool install "shadow-clerk[spell-check,reazonspeech]" --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"` |
-| + Moonshine Voice | `uv tool install "shadow-clerk[moonshine]"` |
-| + Google Calendar | `uv tool install "shadow-clerk[gcal]"` |
-| + Speaker diarization | `uv tool install "shadow-clerk[diarization]"` |
-| + Pronunciation feedback | `uv tool install "shadow-clerk[pronounce]"` |
-| + Mishearing hints | `uv tool install "shadow-clerk[kana-hint]"` |
-| + English voices for talk mode (piper) | `uv tool install "shadow-clerk[piper]"` |
-| All | `uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint,piper]" --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"` |
+| `reazonspeech` | [ReazonSpeech k2](#optional-asr-models) Japanese ASR (also pass the `--with` above) |
+| `moonshine` | [Moonshine Voice](#optional-asr-models) ASR |
+| `spell-check` | [Spell check](#optional-spell-check-pre-translation-correction) before LibreTranslate |
+| `diarization` | [Speaker diarization](#optional-speaker-diarization) |
+| `gcal` | [Google Calendar](#optional-google-calendar-integration) |
+| `pronounce` | [Pronunciation feedback](#optional-pronunciation-feedback) |
+| `kana-hint` | [Mishearing hints](#optional-mishearing-hints) |
+| `piper` | English voices for [talk mode](#talk-with-claude) |
 
 > **Note:** `uv tool install` maintains a single environment per tool. When reinstalling with different extras, use `--force` — without it, `uv tool install` reports "already installed" and does not add the extra. Only the extras specified in the command are included; previously installed extras are removed.
 
@@ -231,39 +234,45 @@ Alternative: `pipx install shadow-clerk` (or `pip install shadow-clerk` inside a
 ```bash
 git clone https://github.com/edocode/shadow-clerk.git
 cd shadow-clerk
+uv sync                                             # transcription only
+uv sync --extra gcal --extra diarization            # with extras
+# every extra:
+uv sync --extra spell-check --extra gcal --extra reazonspeech --extra moonshine --extra diarization --extra pronounce --extra kana-hint --extra piper
 ```
-
-|  | Command |
-|---|---|
-| Basic | `uv sync` |
-| + ReazonSpeech | `uv sync --extra reazonspeech` |
-| + Spell check | `uv sync --extra spell-check` |
-| + Both (ReazonSpeech + Spell check) | `uv sync --extra spell-check --extra reazonspeech` |
-| + Moonshine Voice | `uv sync --extra moonshine` |
-| + Google Calendar | `uv sync --extra gcal` |
-| + Speaker diarization | `uv sync --extra diarization` |
-| + Pronunciation feedback | `uv sync --extra pronounce` |
-| + Mishearing hints | `uv sync --extra kana-hint` |
-| All | `uv sync --extra spell-check --extra gcal --extra reazonspeech --extra moonshine --extra diarization --extra pronounce --extra kana-hint` |
 
 **Each `uv sync` defines the whole environment, and extras do not accumulate.**
 `uv sync --extra gcal` after `uv sync --extra reazonspeech` removes ReazonSpeech
-again — name every extra you want in the same command, as in the last row above.
+again — name every extra you want in the same command.
 For the same reason, anything installed with `uv pip install` is undeclared and
 is removed by the next `uv sync`, so run it last.
 
-This is all you need for transcription. The following optional extras are available:
+This is all you need for transcription. For translation and minutes, pick a provider in
+[Translation & Summary Providers](#translation--summary-providers). The optional features below
+each need their extra from the table above.
 
-### Optional: Japanese ASR models
+### Optional: ASR models
 
-**Kotoba-Whisper** — No extra install required. The model is auto-downloaded on first use. Just set:
+Whisper (faster-whisper) is used by default and needs no extra.
 
-```yaml
-# config.yaml
-japanese_asr_model: kotoba-whisper
-```
+The `japanese_asr_model` setting selects the ASR backend used when `language=ja`. When the language changes to something other than `ja`, it automatically reverts to standard Whisper.
 
-**ReazonSpeech k2** — Requires the `reazonspeech` extra plus the `reazonspeech-k2-asr` package, which is only distributed via Git (not on PyPI), so it must be installed separately:
+| Value | Model | Requires | Japanese accuracy | CPU speed |
+|---|---|---|---|---|
+| `default` | Standard Whisper | — | Depends on model size | Depends on model size |
+| `kotoba-whisper` | [Kotoba-Whisper](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0) | Auto-downloaded on first use | High (rivals large-v3) | ~medium |
+| `reazonspeech-k2` | [ReazonSpeech k2](https://github.com/reazon-research/ReazonSpeech) | `reazonspeech` extra + `reazonspeech-k2-asr` (below) | High | Fast |
+
+**Kotoba-Whisper** retains the full large-v3 encoder (32 layers) while distilling the decoder down to just 2 layers. Since it has only 2 decoder layers, **beam=5 has almost no speed penalty**.
+
+**ReazonSpeech k2** uses sherpa-onnx for inference. When selected, Whisper-specific settings (`default_model`, `whisper_beam_size`, `whisper_compute_type`, `initial_prompt`) are not used.
+
+`reazonspeech_model: ja-en` switches to the Japanese-English bilingual Zipformer. Japanese
+accuracy matches `ja`, and English speech is transcribed instead of collapsing into
+`はい`; it is also slightly faster. The upstream repository has been made private, so it is
+downloaded from the mirror kept by the sherpa-onnx author (`csukuangfj/reazonspeech-k2-v2-ja-en`).
+`reazonspeech_precision: int8` is about twice as fast as `fp32` with near-identical output.
+
+`reazonspeech-k2-asr` is only distributed via Git (not on PyPI), so install it next to the `reazonspeech` extra:
 
 ```bash
 uv tool install "shadow-clerk[reazonspeech]" \
@@ -281,10 +290,74 @@ Check what you have with:
 uv run python -c "import sherpa_onnx, reazonspeech.k2.asr; print('ok')"
 ```
 
+**Moonshine Voice**
+
+`asr_engine: moonshine` (and `interim_asr_engine` for interim transcription) switches
+recognition to [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for every
+language it supports (ar, de, en, es, ja, ko, tl, uk, vi, zh). It needs the `moonshine`
+extra, and the model for the current language is downloaded on first use. Languages it
+does not support, and `default_language: auto`, fall back to Whisper. For `ja`, a
+`japanese_asr_model` other than `default` still takes precedence.
+
+On CPU it is several times faster than Whisper small with comparable or better Japanese
+accuracy. `initial_prompt` is passed as Moonshine's context (term biasing); the Whisper
+settings (`default_model`, `whisper_beam_size`, `whisper_compute_type`) are not used.
+
+> **License:** only the English models are MIT. Models for other languages, including
+> Japanese, are under the non-commercial [Moonshine Community License](https://www.moonshine.ai/license).
+
+**Selection guide:**
+
+| Use case | Settings |
+|---|---|
+| **Japanese meetings on CPU (recommended)** | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
+| Japanese-focused, accuracy priority (GPU) | `japanese_asr_model: kotoba-whisper`, `whisper_beam_size: 5` |
+| Japanese-focused, speed priority (CPU, no extras) | `japanese_asr_model: default`, `default_model: small`, `whisper_beam_size: 3` |
+| Non-Japanese languages, fewer hallucinations | `asr_engine: moonshine` (English models are MIT; others non-commercial) |
+| Multilingual | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `default_model: small` |
+
+Measured on CPU (int8) with real conversational clips split by the daemon's own VAD:
+ReazonSpeech k2 `ja-en` was the fastest (~0.2 s per utterance) with Japanese accuracy equal
+to `ja`, and it also transcribes English, which `ja` collapses into `はい`. Whisper small was
+about 20× slower and Kotoba-Whisper about twice as slow again, without being more accurate. Moonshine's
+Japanese model is close in Japanese but loops on English speech.
+
+The ASR keys, with their defaults:
+
 ```yaml
-# config.yaml
-japanese_asr_model: reazonspeech-k2
+japanese_asr_model: default   # default / kotoba-whisper / reazonspeech-k2
+interim_japanese_asr_model: default  # Japanese ASR for interim transcription
+kotoba_whisper_model: kotoba-tech/kotoba-whisper-v2.0-faster
+reazonspeech_model: ja        # ja / ja-en (Japanese-English bilingual)
+reazonspeech_precision: fp32  # fp32 / int8 / int8-fp32 (fp16 is invalid)
+english_asr_model: default    # default / moonshine / a faster-whisper model name such as medium.en
+asr_engine: whisper           # whisper / moonshine, for every language
+interim_asr_engine: whisper   # the same for interim transcription
+whisper_vad_filter: true      # Silero VAD: drop non-speech inside each segment
+whisper_vad_threshold: 0.35   # Silero VAD speech threshold (0.2 / 0.35 / 0.5)
 ```
+
+`interim_japanese_asr_model` is used for interim transcription (the live text while someone speaks). On CPU, keep it at `default` with a light `interim_model` such as `base`.
+
+**Whisper: Silero VAD (`whisper_vad_filter`, on by default)**
+
+Segments are cut by webrtcvad, which also lets keyboard noise and breathing through.
+Without a second VAD, Whisper answers such noise-only segments with its own
+`initial_prompt` — the wake word — and only the `no_speech_prob` filter stands between
+that and a false voice command. `whisper_vad_filter` runs faster-whisper's built-in Silero
+VAD inside each segment: noise-only segments produce nothing and cost almost no CPU, and
+normal-volume speech transcribes the same. It applies to Whisper and Kotoba-Whisper, not
+to ReazonSpeech or Moonshine.
+
+The trade-off is very quiet speech. With the speech at 1/10–1/20 volume plus noise, the
+wake word survived 9/12 times without VAD, 4/12 with threshold 0.35 and 3/12 with the
+upstream default 0.5 — hence the default of `whisper_vad_threshold: 0.35`. If voice
+commands are missed on a quiet microphone, turn `whisper_vad_filter` off.
+
+`condition_on_previous_text: false`, often recommended alongside it, is deliberately not
+used: it only matters across 30-second windows inside one call, and every segment here is
+transcribed on its own, so it changed nothing on short segments and caused a repetition
+loop on a long mixed-language one.
 
 ### Optional: Mishearing hints
 
@@ -301,22 +374,12 @@ The transcript is never rewritten — which word was meant is left to the reader
 the heard kana fits the audio clearly better than the transcribed reading. Translation strips the
 hints before sending text to the translator. No audio is stored.
 
-```bash
-uv sync --extra kana-hint      # transformers, torch, SudachiPy + SudachiDict (morphological analysis)
-```
-
-Enable "Mishearing hints" in the settings (`kana_hint: true`). It does nothing when the
+Needs the `kana-hint` extra (transformers, torch, SudachiPy + SudachiDict). Enable "Mishearing hints" in the settings (`kana_hint: true`). It does nothing when the
 transcription language is not `ja`. On CPU it adds about 0.2–0.5 s per line.
 
 ### Optional: Spell check (pre-translation correction)
 
-Requires the `spell-check` extra (installs `transformers`, `torch`, `sentencepiece`):
-
-```bash
-uv tool install "shadow-clerk[spell-check]"
-# or for development:
-uv sync --extra spell-check
-```
+Requires the `spell-check` extra (installs `transformers`, `torch`, `sentencepiece`).
 
 ```yaml
 # config.yaml
@@ -328,13 +391,7 @@ The spell check model is auto-downloaded on first use. It corrects Japanese spee
 
 ### Optional: Speaker diarization
 
-Tells the remote participants apart in the transcript. Requires the `diarization` extra (installs `onnxruntime` and `kaldi-native-fbank`):
-
-```bash
-uv tool install "shadow-clerk[diarization]"
-# or for development:
-uv sync --extra diarization
-```
+Tells the remote participants apart in the transcript. Requires the `diarization` extra (installs `onnxruntime` and `kaldi-native-fbank`).
 
 ```yaml
 # config.yaml (or the dashboard settings modal, Transcription section)
@@ -421,15 +478,7 @@ voiceprint_min_utterances: 2           # a label needs this many utterances befo
 
 ### Optional: Google Calendar integration
 
-Automatically starts and ends meeting sessions based on your Google Calendar schedule. Requires the `gcal` extra:
-
-```bash
-uv tool install "shadow-clerk[gcal]"
-# or for development:
-uv sync --extra gcal
-```
-
-Then authenticate and configure:
+Automatically starts and ends meeting sessions based on your Google Calendar schedule. Requires the `gcal` extra. Authenticate and configure:
 
 ```bash
 # One-time OAuth setup (opens browser)
@@ -442,9 +491,16 @@ clerk-util write-config-value gcal_credentials_file ~/credentials.json
 
 When enabled, clerk-daemon polls Google Calendar every 60 seconds. Events automatically trigger `start_meeting` / `end_meeting`, creating transcript files named `transcript-YYYYMMDDHHMM@EventTitle.txt`. The event's invitees are saved as the meeting's expected attendees and shown above its summary, and **More ▾ → 📅 Today's schedule** in the dashboard lists today's events.
 
-See [docs/google-calendar-setup.md](docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
+```yaml
+gcal_integration: false       # Start/end meetings from calendar events
+gcal_credentials_file: null   # OAuth credentials.json
+gcal_token_file: null         # Saved token (null=DATA_DIR/gcal_token.json)
+gcal_calendar_id: primary     # Calendar to watch
+gcal_buffer_minutes: 2        # Send start_meeting this many minutes before an event starts
+gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
+```
 
-Add the following options if you need translation or summarization.
+See [docs/google-calendar-setup.md](docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
 
 ### Optional: Pronunciation feedback
 
@@ -452,11 +508,7 @@ Phoneme-level pronunciation feedback for `clerk-practice` (English and Japanese)
 Japanese is compared in kana (mora) units, so it catches missing or extra
 geminates (っ), long vowels and split contracted sounds, but not pitch accent.
 
-```bash
-uv sync --extra pronounce
-```
-
-Downloads a 1.2GB phoneme recognition model on first use (another 1.2GB kana
+Needs the `pronounce` extra. Downloads a 1.2GB phoneme recognition model on first use (another 1.2GB kana
 recognition model for Japanese; only one is kept in memory at a time). `espeak-ng` ships as a
 wheel (`espeakng-loader`), so no system package is needed. Note that
 `phonemizer-fork` installs under the `phonemizer` import name and conflicts with
@@ -470,67 +522,14 @@ less accurate than American (20.6% vs 13.8% phoneme error rate measured on synth
 "Judge British pronunciation too" (`pronounce_british`) is on, as an experiment. When off, only the phonetic
 symbols and the model voice switch to British English.
 
-### 3. (Optional) LibreTranslate setup
-
-Local translation without LLM. Install via Docker or pip:
-
-```bash
-# Docker (recommended)
-docker run -d -p 5000:5000 libretranslate/libretranslate
-
-# Or pip
-pip install libretranslate
-libretranslate --host 0.0.0.0 --port 5000
-```
-
-Configuration:
-
-```yaml
-# config.yaml
-translation_provider: libretranslate
-libretranslate_endpoint: http://localhost:5000
-```
-
-### 4. (Optional) OpenAI compatible API setup
-
-Used for translation, summarization, and LLM voice command matching:
-
-```yaml
-# config.yaml — OpenAI
-llm_provider: api
-api_endpoint: https://api.openai.com/v1
-api_model: gpt-4o
-# Add SHADOW_CLERK_API_KEY=sk-... to ~/.local/share/shadow-clerk/.env
-```
-
-```yaml
-# config.yaml — Ollama (local)
-llm_provider: api
-api_endpoint: http://localhost:11434/v1
-api_model: llama3
-```
-
-### 5. (Optional) Use Claude CLI as the LLM provider
-
-If you have Claude Code installed (`claude` on your `$PATH`), shadow-clerk can shell out to `claude -p` for translation and summarization. Set in `config.yaml`:
-
-```yaml
-llm_provider: claude
-claude_cli_model: haiku   # or sonnet / opus / a full model id
-# translation_claude_model: haiku  # translation only; unset = claude_cli_model
-# claude_cli_path: claude  # full path if not on $PATH
-```
-
-This uses your existing Claude Code OAuth login. No extra setup needed — translation and summarization run inside the daemon as background threads, no Claude Code session required.
-
 ## Docker
 
-Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。Linux ホストで PulseAudio / PipeWire が動いていることが前提です。
+Docker runs shadow-clerk without setting up Python or PortAudio. The Linux host must be running PulseAudio or PipeWire.
 
-### shadow-clerk 単体
+### shadow-clerk only
 
 ```bash
-# イメージをビルドして起動（フォアグラウンド）
+# Build the image and run it (foreground)
 docker build -t shadow-clerk .
 docker run --rm \
   -p 8765:8765 \
@@ -541,52 +540,52 @@ docker run --rm \
   shadow-clerk
 ```
 
-ダッシュボードは <http://localhost:8765> で開けます。
+The dashboard is at <http://localhost:8765>.
 
-### VOICEVOX 込みで docker-compose
+### docker-compose with VOICEVOX
 
-`docker-compose.yml` は shadow-clerk と [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) をまとめて起動します。
+`docker-compose.yml` starts shadow-clerk together with [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine).
 
 ```bash
-# 起動（初回はビルドに数分かかります）
+# Start (the first run takes a few minutes to build)
 docker compose up
 ```
 
-起動後、ダッシュボードの **Settings → talk_voicevox_url** を `http://voicevox:50021` に変更するか、`data/config.yaml` に次の行を追加してください：
+Once it is up, set **Settings → talk_voicevox_url** in the dashboard to `http://voicevox:50021`, or add this line to `data/config.yaml`:
 
 ```yaml
 talk_voicevox_url: http://voicevox:50021
 ```
 
-ローカルインストール時と同じ `~/.local/share/shadow-clerk/` をマウントするため、設定・文字起こし・翻訳・要約を共有できます。
+It mounts the same `~/.local/share/shadow-clerk/` as a local install, so settings, transcripts, translations and summaries are shared.
 
-#### PulseAudio ソケットのパスについて
+#### PulseAudio socket path
 
-`docker-compose.yml` は `${UID}` を参照します（未設定時は `1000`）。シェルが `UID` をエクスポートしていない場合は次のように指定してください：
+`docker-compose.yml` uses `${UID}` (`1000` when unset). If your shell does not export `UID`, pass it explicitly:
 
 ```bash
 UID=$(id -u) docker compose up
 ```
 
-または `.env` ファイルを作成しておくと毎回不要です：
+Or create a `.env` file so you don't have to every time:
 
 ```
-UID=1001   # id -u の値に合わせる
+UID=1001   # the output of id -u
 ```
 
-#### PipeWire を使っている場合
+#### With PipeWire
 
-PipeWire の PulseAudio 互換ソケットを使います。パスを確認して `docker-compose.yml` の `volumes` と `PULSE_SERVER` を置き換えてください：
+shadow-clerk uses PipeWire's PulseAudio-compatible socket. Check its path, and if it differs, replace `volumes` and `PULSE_SERVER` in `docker-compose.yml`:
 
 ```bash
-ls /run/user/$(id -u)/pulse/native   # このファイルがあれば PipeWire が PulseAudio 互換ソケットを提供中
+ls /run/user/$(id -u)/pulse/native   # if this file exists, PipeWire provides the PulseAudio-compatible socket
 ```
 
-ソケットが存在すれば、上記の PulseAudio 設定がそのまま動きます。
+If the socket is there, the PulseAudio settings above work as they are.
 
-#### GPU（CUDA）でより速い文字起こし
+#### Faster transcription on a GPU (CUDA)
 
-`docker-compose.yml` の `shadow-clerk` サービスに次を追加し、`clerk-daemon` のオプションに `--device cuda` を加えてください：
+Add the following to the `shadow-clerk` service in `docker-compose.yml`, adding `--device cuda` to the `clerk-daemon` options:
 
 ```yaml
     deploy:
@@ -603,43 +602,17 @@ ls /run/user/$(id -u)/pulse/native   # このファイルがあれば PipeWire �
 
 ### Starting the daemon
 
-If you installed via `uv tool install`:
-
 ```bash
-clerk-daemon
+clerk-daemon        # record mic + system audio and transcribe; the dashboard is at http://localhost:8765
+clerk-daemon -d     # in the background (logs go to daemon.log in the data directory)
+clerk-daemon --language ja --model small --output ~/my-transcript.txt --verbose
 ```
 
-For development (`uv sync`):
+Press `Ctrl+C` to stop (or `clerk-util stop` for a background daemon). All options are under [CLI options](#cli-options).
 
-```bash
-uv run clerk-daemon
-```
+For development (`uv sync`), run `uv run clerk-daemon` instead.
 
 > **Note:** `uv run` uses the project `.venv`, while `uv tool install` uses its own isolated environment. Make sure extras (e.g. `spell-check`, `reazonspeech`) are installed in the matching environment.
-
-The dashboard is served at <http://localhost:8765>.
-
-### Recording & transcription
-
-```bash
-# Basic (record mic + system audio, auto-transcribe)
-clerk-daemon
-
-# List available devices
-clerk-daemon --list-devices
-
-# With options
-clerk-daemon \
-  --language ja \
-  --model small \
-  --output ~/my-transcript.txt \
-  --verbose
-
-# In the background (logs go to daemon.log in the data directory)
-clerk-daemon -d
-```
-
-Press `Ctrl+C` to stop recording (or `clerk-util stop` for a background daemon).
 
 ### Audio device selection
 
@@ -659,7 +632,7 @@ A bar highlights yellow after 10 seconds of loud-but-flat audio (steady noise, n
 
 ### Dashboard
 
-The dashboard (<http://localhost:8765>, `--dashboard-port` to change) shows the transcript and translation live and is where most features are driven from. It listens on `127.0.0.1` only; pass `--dashboard-host 0.0.0.0` to reach it from another machine. Write APIs stay restricted to same-origin requests from localhost either way.
+The dashboard (<http://localhost:8765>; port and bind address under [CLI options](#cli-options)) shows the transcript and translation live and is where most features are driven from.
 
 | Area | What it holds |
 |---|---|
@@ -783,47 +756,55 @@ If a voice command doesn't match any built-in or custom command and an LLM is co
 
 ### Translation & Summary Providers
 
-Translation and summary each support multiple providers with different operation modes:
+Translation and minutes each use one provider. `translation_provider` picks the translator
+(`null` = the same as `llm_provider`); `llm_provider` picks the LLM for minutes and for
+[voice commands](#llm-fallback) that match nothing.
 
-#### Claude mode (`translation_provider: claude` / `llm_provider: claude`)
+#### Claude (`claude`)
 
-clerk-daemon shells out to `claude -p` per request, reusing your existing Claude Code OAuth login.
+clerk-daemon runs `claude -p` per request, reusing your Claude Code OAuth login. No Claude Code
+session needs to be open, and the cost reported by `claude -p` is logged.
 
 - **Highest quality** — especially for Japanese homophone correction (ja→ja)
-- **Requires `claude` on PATH** — found automatically if Claude Code is installed
-- **No Claude Code session required** — the daemon spawns `claude -p` per job, so you don't need to keep a Claude Code terminal open
-- **Translation and summary both run inside daemon threads** — same plumbing as api / libretranslate
-- **Cost tracking**: `claude -p --output-format json` returns `total_cost_usd`, which is logged by the daemon
+- **Requires `claude` on PATH** (or `claude_cli_path`)
 
 ```yaml
-# config.yaml
 translation_provider: claude   # Translation by Claude
-llm_provider: claude           # Summary by Claude (default)
-claude_cli_path: claude        # full path if not on PATH
+llm_provider: claude           # Minutes by Claude (default)
 claude_cli_model: haiku        # haiku / sonnet / opus or a full model id
 translation_claude_model: null # Model for translation only (null = claude_cli_model)
+claude_cli_path: claude        # full path if not on PATH
 ```
 
-#### API mode (`translation_provider: api` / `llm_provider: api`)
+#### OpenAI-compatible API (`api`)
 
-clerk-daemon calls an external API (OpenAI-compatible) internally. Claude Code is not required.
-
-- **Works without Claude Code** — clerk-daemon handles translation and summary on its own
-- **Quality depends on model** — high-end models (GPT-4o) produce good results; smaller models may struggle with Japanese correction
-- **How translation works**: An internal thread in clerk-daemon processes translation. Started/stopped via voice commands or dashboard
-- **Summary works similarly**: `clerk-util summarize` generates minutes via the external API
+clerk-daemon calls the API itself; Claude Code is not required. Quality depends on the model:
+high-end models produce good results, smaller ones may struggle with Japanese correction.
+Put the key in `~/.local/share/shadow-clerk/.env` as `SHADOW_CLERK_API_KEY=sk-...` (`api_key_env` names another variable).
 
 ```yaml
-# config.yaml
-translation_provider: api     # Translation via external API
-llm_provider: api             # Summary via external API
-api_endpoint: https://api.openai.com/v1
-api_model: gpt-4o
+translation_provider: api
+llm_provider: api
+api_endpoint: https://api.openai.com/v1   # Ollama: http://localhost:11434/v1
+api_model: gpt-4o                         # Ollama: llama3
+api_disable_thinking: false   # Disable reasoning-model thinking for translation/interim (Qwen3 etc.)
 ```
 
-#### LibreTranslate mode (`translation_provider: libretranslate`)
+#### LibreTranslate (`libretranslate`)
 
-Translation only. Runs locally without any external API or Claude Code (summary still needs `llm_provider`).
+Translation only, fully local and without an LLM (minutes still need `llm_provider`).
+
+```bash
+docker run -d -p 5000:5000 libretranslate/libretranslate
+# or: pip install libretranslate && libretranslate --host 0.0.0.0 --port 5000
+```
+
+```yaml
+translation_provider: libretranslate
+libretranslate_endpoint: http://localhost:5000
+libretranslate_api_key: null   # if your server requires one
+```
+
 
 #### Recommended configurations
 
@@ -833,6 +814,15 @@ Translation only. Runs locally without any external API or Claude Code (summary 
 | Autonomous (external API) | `translation_provider: api` | `llm_provider: api` | OpenAI-compatible, quality varies by model |
 | Fully local | `translation_provider: libretranslate` | — | No LLM needed, lower quality |
 | Hybrid | `translation_provider: api` | `llm_provider: claude` | Auto translation + high-quality summary |
+
+**Interim translation:**
+
+When `interim_transcription` is on, the daemon also emits a translation of each pre-confirmed line to the dashboard's interim panel. Two knobs control this:
+
+- `interim_translation: true` — toggle the translation panel without disabling interim ASR.
+- `interim_translation_provider: null | "api" | "libretranslate" | "claude"` — pick the backend explicitly. `null` falls back to `translation_provider`; if that is `claude` it is auto-routed to `api` then `libretranslate` (claude is too slow for interim, ~5-10s per call). Set to `claude` only if you accept the latency.
+
+The interim panel needs sub-second responses to be useful, so `libretranslate` (local) is recommended; `api` is OK with a fast model. Confirmed-transcript translation is unaffected — it always uses `translation_provider`.
 
 ### Talk with Claude
 
@@ -859,7 +849,7 @@ persona, and start. The **mode** select fills these in from a saved mode: beside
 so it can edit files and run commands with the usual permission prompts, and the meeting helper keeps
 running in the **AI assistant screen**. Set `talk_engine: headless` to use a background `claude -p` process
 instead: it answers a little faster but cannot ask for permission, so it only gets the tools in
-`talk_allowed_tools`. Install the skills with `clerk-util install-skill` (all of them are installed together).
+`talk_allowed_tools`. Install the skills as described under [AI Console](#ai-console) (all of them are installed together).
 The `clerk-talk` skill pre-approves only its own `curl` calls to `http://localhost` (and `Monitor` and `Agent`); if
 Claude Code still asks, allow them once, or add the same rules to your Claude Code settings.
 Screen captures taken with the [browser extension](#browser-screenshots) during talk mode are looked at by a background subagent, so Claude can follow "this box here".
@@ -968,27 +958,17 @@ is dropped, and Claude is told where it was cut off.
 
 ### Meeting minutes
 
-Three ways to generate minutes: automatically at meeting end, on demand from the dashboard, or via `clerk-util` from the command line:
+Minutes are generated automatically when a meeting ends (`auto_summary: true`), at any time from the dashboard's **📝 Minutes** tab, or from the command line:
 
 ```
-clerk-util start -d                                # Start daemon (background)
-clerk-util stop                                    # Stop daemon
-clerk-util recorder-status                         # Show running state
-clerk-util gui                                     # Open the status window (start/stop/restart + log)
-clerk-util summarize                               # Generate minutes for the current meeting (or today)
+clerk-util summarize                               # The current meeting (or today)
 clerk-util summarize --mode update                 # Update minutes from the transcript diff
-clerk-util summarize 20260425 --mode full          # Specify date
-clerk-util command start_meeting                   # Start meeting session
-clerk-util command end_meeting                     # End meeting session (auto_summary linked)
-clerk-util command translate_start                 # Start translation loop
-clerk-util command translate_stop                  # Stop translation loop
+clerk-util summarize 20260425 --mode full          # A given date
 ```
-
-Meeting start/end is also available via **voice commands** ("sheruku, start meeting" / "sheruku, end meeting") or **dashboard buttons**. The dashboard's **📝 Minutes** tab can generate (or regenerate) the minutes at any time.
 
 When `auto_summary` is on and the [AI Console](#ai-console) is running at meeting end, the minutes are written by the assistant in the console instead (`auto_summary_via_console`, on by default); otherwise the configured LLM writes them.
 
-Generated meeting minutes are saved to `~/.local/share/shadow-clerk/summary-YYYYMMDD.md` (`summary-YYYYMMDDHHMM@Title.md` for a meeting). Put a `summary_template.md` in the data directory to use your own minutes format.
+Minutes are saved next to their transcript as `summary-YYYYMMDD.md` (`summary-YYYYMMDDHHMM@Title.md` for a meeting; see [File structure](#file-structure)). Put a `summary_template.md` in the data directory to use your own minutes format.
 
 ### AI Console
 
@@ -1057,19 +1037,8 @@ initial_prompt: null          # Whisper initial_prompt (vocabulary hints for rec
 whisper_beam_size: 5          # Whisper beam size (1=fast, 5=accurate)
 whisper_compute_type: int8    # Compute precision (int8/float16/float32)
 whisper_device: cpu           # Device (cpu/cuda)
-whisper_vad_filter: true      # Silero VAD: drop non-speech inside each segment
-whisper_vad_threshold: 0.35   # Silero VAD speech threshold (0.2 / 0.35 / 0.5)
 interim_transcription: false  # Interim transcription (real-time display while speaking)
 interim_model: base           # Model for interim transcription
-japanese_asr_model: default   # Japanese ASR model (default/kotoba-whisper/reazonspeech-k2)
-kana_hint: false              # Append "(heard kana?)" to Japanese words that disagree with the audio (kana-hint extra)
-kotoba_whisper_model: kotoba-tech/kotoba-whisper-v2.0-faster  # Kotoba-Whisper model
-interim_japanese_asr_model: default  # Japanese ASR for interim transcription
-english_asr_model: default    # English ASR (default/moonshine/a faster-whisper model name such as medium.en)
-asr_engine: whisper           # ASR engine for all languages (whisper/moonshine)
-interim_asr_engine: whisper   # ASR engine for interim transcription
-reazonspeech_model: ja        # ReazonSpeech k2: ja / ja-en (Japanese-English bilingual)
-reazonspeech_precision: fp32  # ReazonSpeech k2: fp32 / int8 / int8-fp32 (fp16 is invalid)
 
 # --- Audio devices ---
 mic_device: null              # Microphone device name (null=OS default; not an index — indices shift between runs)
@@ -1078,21 +1047,11 @@ monitor_device: null          # Monitor/speaker device name (null=OS default). S
 # --- LLM, translation and summary ---
 llm_provider: claude          # LLM for summary ("claude" or "api")
 translation_provider: null    # Translation provider (null=use llm_provider, "claude", "api", "libretranslate")
-claude_cli_path: claude       # claude command (full path if not on PATH)
 claude_cli_model: haiku       # Model for claude -p (haiku / sonnet / opus / full model id)
-translation_claude_model: null # claude -p model for translation only (null = claude_cli_model)
 api_endpoint: null            # OpenAI Compatible API base URL
 api_model: null               # API model name (gpt-4o, etc.)
-api_key_env: SHADOW_CLERK_API_KEY  # Environment variable name for API key
-api_disable_thinking: false   # Disable reasoning-model thinking for translation/interim (Qwen3 etc.; sends enable_thinking=false). Summary always keeps thinking.
-interim_translation: true     # Translate interim transcription to dashboard's interim panel
-interim_translation_provider: null  # null=auto, "api", "libretranslate", or "claude"
 translation_hiragana_step: true  # Have the LLM reread Japanese as kana before translating, to catch misrecognized homophones
-libretranslate_endpoint: null     # LibreTranslate API URL (e.g. http://localhost:5000)
-libretranslate_api_key: null      # LibreTranslate API key (null if not required)
-libretranslate_spell_check: false # Spell check before LibreTranslate translation
-spell_check_model: mbyhphat/t5-japanese-typo-correction  # Spell check model
-summary_source: null          # Summary source (null=auto: prefer translation if exists / "transcript" / "translate")
+summary_source: null          # Summary source (null=the translation if it exists, else the transcript / "transcript" / "translate")
 summary_language: null        # Summary output language (null=fallback to ui_language / ja, en, zh, ...)
 summary_length: half          # Minimum length of the minutes (half / 1page / 2pages ... 5pages, in A4 pages)
 summary_hiragana_step: true   # Same kana rereading step before summarizing
@@ -1102,14 +1061,6 @@ voice_command_key: f23        # Push-to-Talk key (null=disabled)
 wake_word: シェルク             # Wake word (trigger word for voice commands)
 custom_commands: []           # Custom voice commands (list of pattern + action)
 
-# --- Google Calendar ---
-gcal_integration: false       # Start/end meetings from calendar events
-gcal_credentials_file: null   # OAuth credentials.json
-gcal_token_file: null         # Saved token (null=DATA_DIR/gcal_token.json)
-gcal_calendar_id: primary     # Calendar to watch
-gcal_buffer_minutes: 2        # Send start_meeting this many minutes before an event starts
-gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
-
 # --- Dashboard ---
 dashboard_port: 8765          # Dashboard port. --dashboard-port overrides it; clerk-util reads this key to reach the daemon
 gui_scale: 0                  # Display scale for `clerk-util gui`. 0 asks the compositor; set 0.5-4.0 if the window comes out too small or too large
@@ -1118,7 +1069,7 @@ gui_scale: 0                  # Display scale for `clerk-util gui`. 0 asks the c
 ui_language: ja               # UI language (ja/en) — dashboard, terminal output, LLM prompts
 ```
 
-Talk mode keys (`talk_*`) are listed under [Talk with Claude](#talk-with-claude). The dashboard also keeps a few keys of its own in this file (`welcome_dismissed`, `skill_update_dismissed_version`, `skill_install_targets`); you don't need to edit them.
+Keys that belong to one feature are listed with it: [ASR models](#optional-asr-models), [translation and summary providers](#translation--summary-providers), [speaker diarization](#optional-speaker-diarization), [Google Calendar](#optional-google-calendar-integration), [spell check](#optional-spell-check-pre-translation-correction), [mishearing hints](#optional-mishearing-hints) and [talk mode](#talk-with-claude) (`talk_*`). The dashboard also keeps a few keys of its own in this file (`welcome_dismissed`, `skill_update_dismissed_version`, `skill_install_targets`); you don't need to edit them.
 
 Manage configuration from the command line (or from **More ▾ → ⚙ Settings** on the dashboard):
 
@@ -1128,49 +1079,11 @@ clerk-util write-config-value default_model tiny      # Change a setting
 clerk-util write-config-value auto_translate true     # Enable auto-translation
 ```
 
-With `auto_translate: true`, translation starts automatically when a meeting session begins.
-With `auto_summary: true`, meeting minutes are generated automatically when a meeting session ends.
-With `auto_analyze: true`, the AI assistant is launched in the AI Console when a meeting session begins.
-
-### Summary source selection
-
-When `summary_source` is unset (null/auto), the summary is generated from the translation file if one exists (falling back to the transcript if not). To pin the behavior explicitly:
-
-```
-clerk-util write-config-value summary_source transcript   # always use transcript
-clerk-util write-config-value summary_source translate    # always use translation (fallback to transcript if missing)
-```
-
-### Summary language
-
-`summary_language` controls the output language of the summary. When unset (null), it falls back to `ui_language`:
-
-```
-clerk-util write-config-value summary_language en   # summarize in English
-clerk-util write-config-value summary_language ja   # summarize in Japanese
-```
-
 ## File structure
 
-```
-shadow-clerk/                          # Repository
-  pyproject.toml                       # Project definition & dependencies
-  src/shadow_clerk/                    # Main package
-    clerk_daemon.py                    # clerk-daemon entry point (recording, transcription, dashboard: _daemon_*.py)
-    clerk_util.py                      # clerk-util: data directory operations & process management
-    llm_client.py                      # Translation, summary & LLM queries (_llm_*.py)
-    gcal_monitor.py                    # Google Calendar polling
-    skill_install.py                   # install-skill
-    i18n.py                            # Internationalization (ja/en)
-    domain/                            # Domain value objects
-    skills/                            # Bundled skills: clerk-meeting-helper, clerk-talk, clerk-practice, voicevox-sing, clerk-conversation-retrospective
-    talk_prompts/                      # Talk mode system prompts
-  extension/                           # Chrome screenshot extension
-  packaging/                           # PyInstaller spec and hooks
-  docs/                                # Feature tour, Google Calendar setup
-  tests/                               # Tests
-  SPEC.md                              # Architecture and module design (Japanese)
+The data directory (the source layout is in [SPEC.md](SPEC.md)):
 
+```
 ~/.local/share/shadow-clerk/           # Runtime data
   <category>/<meeting name>/           # One folder per meeting: every file below that belongs to it
   <first category>/@dates/YYYY-MM/     # Records without a meeting name (daily files, unnamed meetings)
@@ -1227,11 +1140,7 @@ pactl list short sources
 On PipeWire, check sink (output) devices with `wpctl status`.
 On PulseAudio, look for sources containing `.monitor` with `pactl list short sources`.
 
-You can also specify the device number manually:
-
-```bash
-clerk-daemon --monitor 5
-```
+Then pick it by name under **Speaker (monitor)** in the dashboard settings (`monitor_device`; see [Audio device selection](#audio-device-selection)).
 
 ### PortAudio error
 
@@ -1249,120 +1158,7 @@ systemctl --user restart pipewire-pulse
 
 ### Slow transcription
 
-Use a lighter model with `--model tiny`:
-
-```bash
-clerk-daemon --model tiny
-```
-
-### ASR engine (Moonshine Voice)
-
-`asr_engine: moonshine` (and `interim_asr_engine` for interim transcription) switches
-recognition to [Moonshine Voice](https://github.com/moonshine-ai/moonshine) for every
-language it supports (ar, de, en, es, ja, ko, tl, uk, vi, zh). It needs the `moonshine`
-extra, and the model for the current language is downloaded on first use. Languages it
-does not support, and `default_language: auto`, fall back to Whisper. For `ja`, a
-`japanese_asr_model` other than `default` still takes precedence.
-
-On CPU it is several times faster than Whisper small with comparable or better Japanese
-accuracy. `initial_prompt` is passed as Moonshine's context (term biasing); the Whisper
-settings (`default_model`, `whisper_beam_size`, `whisper_compute_type`) are not used.
-
-> **License:** only the English models are MIT. Models for other languages, including
-> Japanese, are under the non-commercial [Moonshine Community License](https://www.moonshine.ai/license).
-
-### Japanese ASR models
-
-The `japanese_asr_model` setting selects the ASR backend used when `language=ja`. When the language changes to something other than `ja`, it automatically reverts to standard Whisper.
-
-| Value | Model | Requires | Japanese accuracy | CPU speed |
-|---|---|---|---|---|
-| `default` | Standard Whisper | — | Depends on model size | Depends on model size |
-| `kotoba-whisper` | [Kotoba-Whisper](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0) | Auto-downloaded on first use | High (rivals large-v3) | ~medium |
-| `reazonspeech-k2` | [ReazonSpeech k2](https://github.com/reazon-research/ReazonSpeech) | `uv sync --extra reazonspeech` | High | Fast |
-
-**Kotoba-Whisper** retains the full large-v3 encoder (32 layers) while distilling the decoder down to just 2 layers. Since it has only 2 decoder layers, **beam=5 has almost no speed penalty**.
-
-**ReazonSpeech k2** uses sherpa-onnx for inference. When selected, Whisper-specific settings (`default_model`, `whisper_beam_size`, `whisper_compute_type`, `initial_prompt`) are not used.
-
-`reazonspeech_model: ja-en` switches to the Japanese-English bilingual Zipformer. Japanese
-accuracy matches `ja`, and English speech is transcribed instead of collapsing into
-`はい`; it is also slightly faster. The upstream repository has been made private, so it is
-downloaded from the mirror kept by the sherpa-onnx author (`csukuangfj/reazonspeech-k2-v2-ja-en`).
-`reazonspeech_precision: int8` is about twice as fast as `fp32` with near-identical output.
-
-**Selection guide:**
-
-| Use case | Settings |
-|---|---|
-| **Japanese meetings on CPU (recommended)** | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
-| Japanese-focused, accuracy priority (GPU) | `japanese_asr_model: kotoba-whisper`, `whisper_beam_size: 5` |
-| Japanese-focused, speed priority (CPU, no extras) | `japanese_asr_model: default`, `default_model: small`, `whisper_beam_size: 3` |
-| Non-Japanese languages, fewer hallucinations | `asr_engine: moonshine` (English models are MIT; others non-commercial) |
-| Multilingual | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `default_model: small` |
-
-Measured on CPU (int8) with real conversational clips split by the daemon's own VAD:
-ReazonSpeech k2 `ja-en` was the fastest (~0.2 s per utterance) with Japanese accuracy equal
-to `ja`, and it also transcribes English, which `ja` collapses into `はい`. Whisper small was
-about 20× slower and Kotoba-Whisper about twice as slow again, without being more accurate. Moonshine's
-Japanese model is close in Japanese but loops on English speech.
-
-**Whisper: Silero VAD (`whisper_vad_filter`, on by default)**
-
-Segments are cut by webrtcvad, which also lets keyboard noise and breathing through.
-Without a second VAD, Whisper answers such noise-only segments with its own
-`initial_prompt` — the wake word — and only the `no_speech_prob` filter stands between
-that and a false voice command. `whisper_vad_filter` runs faster-whisper's built-in Silero
-VAD inside each segment: noise-only segments produce nothing and cost almost no CPU, and
-normal-volume speech transcribes the same. It applies to Whisper and Kotoba-Whisper, not
-to ReazonSpeech or Moonshine.
-
-The trade-off is very quiet speech. With the speech at 1/10–1/20 volume plus noise, the
-wake word survived 9/12 times without VAD, 4/12 with threshold 0.35 and 3/12 with the
-upstream default 0.5 — hence the default of `whisper_vad_threshold: 0.35`. If voice
-commands are missed on a quiet microphone, turn `whisper_vad_filter` off.
-
-`condition_on_previous_text: false`, often recommended alongside it, is deliberately not
-used: it only matters across 30-second windows inside one call, and every segment here is
-transcribed on its own, so it changed nothing on short segments and caused a repetition
-loop on a long mixed-language one.
-
-**Interim transcription:**
-
-`interim_japanese_asr_model` controls which Japanese ASR model is used for interim transcription (real-time display while speaking). On CPU, keeping the default (`default` with a lightweight model like tiny/base) is recommended.
-
-```yaml
-# Japanese accuracy priority (GPU recommended)
-japanese_asr_model: kotoba-whisper
-interim_japanese_asr_model: kotoba-whisper
-whisper_beam_size: 5
-
-# Japanese accuracy + fast interim (CPU recommended)
-japanese_asr_model: kotoba-whisper
-interim_japanese_asr_model: default
-interim_model: base
-whisper_beam_size: 5        # Kotoba has only 2 decoder layers, beam=5 is fine
-
-# ReazonSpeech (fast & accurate, CPU friendly)
-japanese_asr_model: reazonspeech-k2
-interim_japanese_asr_model: default
-interim_model: base
-
-# Maximum speed (CPU)
-japanese_asr_model: default
-default_model: small
-interim_model: base
-whisper_beam_size: 1
-```
-
-**Interim translation:**
-
-When `interim_transcription` is on, the daemon also emits a translation of each pre-confirmed line to the dashboard's interim panel. Two knobs control this:
-
-- `interim_translation: true` — toggle the translation panel without disabling interim ASR.
-- `interim_translation_provider: null | "api" | "libretranslate" | "claude"` — pick the backend explicitly. `null` falls back to `translation_provider`; if that is `claude` it is auto-routed to `api` then `libretranslate` (claude is too slow for interim, ~5-10s per call). Set to `claude` only if you accept the latency.
-
-The interim panel needs sub-second responses to be useful, so `libretranslate` (local) is recommended; `api` is OK with a fast model. Confirmed-transcript translation is unaffected — it always uses `translation_provider`.
+Use a lighter model with `clerk-daemon --model tiny`, or a faster engine (ReazonSpeech k2 or Moonshine; see [ASR models](#optional-asr-models)).
 
 ## Building standalone binaries
 
