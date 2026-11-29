@@ -1,4 +1,4 @@
-"""PipeWireRoute の検証（偽の pw-dump と偽のコマンド実行）
+"""PipeWireRoute（偽の pw-dump と偽のコマンド実行）と DeviceRoute（偽のデバイス一覧と偽の再生）の検証
 
 実行: uv run python tests/test_talk_route.py
 """
@@ -7,7 +7,7 @@ import json
 import sys
 import time
 
-from shadow_clerk._daemon_talk_route import NullRoute, PipeWireRoute
+from shadow_clerk._daemon_talk_route import DeviceRoute, DeviceSink, NullRoute, PipeWireRoute
 from shadow_clerk.domain import RouteTarget
 
 results: list[bool] = []
@@ -193,6 +193,40 @@ def test_available_and_null() -> None:
           and n.status() == {"app": "", "connected": False})
 
 
+def test_device_route() -> None:
+    devs = [{"name": "MacBook Air Speakers"}, {"name": "BlackHole 16ch"}]
+    r = DeviceRoute(devices=lambda: devs)
+    check("macOS の候補は出力デバイス", r.available() and [t.app for t in r.targets()] == ["MacBook Air Speakers", "BlackHole 16ch"])
+    r.connect("BlackHole 16ch", "BlackHole 16ch")
+    check("あるデバイスにつなぐと接続中", r.status() == {"app": "BlackHole 16ch", "connected": True}, repr(r.status()))
+    r.connect("Gone", "Gone")
+    check("無いデバイスは未接続", r.status() == {"app": "Gone", "connected": False}, repr(r.status()))
+    r.disconnect()
+    check("切ると空", r.status() == {"app": "", "connected": False})
+
+    def boom() -> list[dict]:
+        raise OSError("no portaudio")
+    check("デバイスを読めなければ候補なし", DeviceRoute(devices=boom).targets() == [])
+    check("make_sink はそのデバイスに鳴らす", isinstance(r.make_sink("BlackHole 16ch"), DeviceSink)
+          and r.make_sink("BlackHole 16ch").start() == "BlackHole 16ch")
+
+
+def test_device_sink_plays_to_target_and_self() -> None:
+    calls: list[tuple[list[str], bool]] = []
+
+    def factory(names: list[str], with_default: bool):
+        calls.append((names, with_default))
+        return lambda pcm, sr, should_stop: None
+    cfg: dict = {}
+    sink = DeviceSink("BlackHole 16ch", play_factory=factory, config_loader=lambda: cfg)
+    sink.play(None, 24000, lambda: False)  # type: ignore[arg-type]
+    check("自分の出力の指定が無ければデフォルト出力にも鳴らす", calls[-1] == (["BlackHole 16ch"], True), repr(calls[-1]))
+    cfg["talk_output_devices"] = ["Headphones", "BlackHole 16ch"]
+    sink.play(None, 24000, lambda: False)  # type: ignore[arg-type]
+    check("指定があればそこに鳴らし、届ける先は二重にしない",
+          calls[-1] == (["BlackHole 16ch", "Headphones"], False), repr(calls[-1]))
+
+
 if __name__ == "__main__":
     test_targets_exclude_self()
     test_connect_links_every_input_port()
@@ -201,4 +235,6 @@ if __name__ == "__main__":
     test_watcher_survives_malformed_graph()
     test_failure_logged_once()
     test_available_and_null()
+    test_device_route()
+    test_device_sink_plays_to_target_and_self()
     sys.exit(0 if all(results) else 1)

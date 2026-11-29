@@ -123,6 +123,35 @@ clerk-daemon
 | アクセシビリティ・入力監視 | Push-to-Talk を使うとき |
 | 画面収録 | ブラウザ拡張で画面全体のスクリーンショットを撮るとき |
 
+## 手順 6（任意）: Claude を会議に参加させる
+
+「Claude と会議」の声を、会議のほかの参加者にも届けます。会議アプリのマイクを仮想デバイス **BlackHole 16ch** にし、そこにあなたのマイクの音と Claude の声の両方を流します。macOS は同じ出力デバイスに鳴った複数のアプリの音を足し合わせるので、相手には両方が聞こえます。
+
+1. BlackHole 16ch と、マイクの音を別のデバイスに流す無料アプリ LadioCast（App Store）を入れます。
+
+   ```bash
+   brew install blackhole-16ch
+   sudo killall coreaudiod   # 新しいデバイスを読み込ませる
+   ```
+
+   BlackHole が2つになると、相手の声を拾うデバイスの自動検出がどちらを選ぶか決まらないので、`config.yaml` で指定します。足したら clerk-daemon を起動し直します。
+
+   ```yaml
+   monitor_device: BlackHole 2ch
+   ```
+
+2. LadioCast を起動し、**入力 1** を **MacBook Air のマイク** に、**出力 メイン** を **BlackHole 16ch** にします。入力 1 の **メイン** ボタンが点いていることを確かめます（英語表示では Input 1・Output Main・Main）。会議の間は LadioCast を開いたままにします。
+
+   ![LadioCast で入力 1 をマイク、出力 メインを BlackHole 16ch にした画面](images/macos_04_ladiocast.png)
+3. 会議アプリのマイクを **BlackHole 16ch** にします。スピーカーは今までどおり **複数出力装置** のままにします。
+4. ダッシュボードの **Claude と会議** の **Claude の声を届ける先** で **BlackHole 16ch** を選んで開始します。
+
+Claude の声は BlackHole 16ch と、あなたが聞いている出力（`talk_output_devices`、空ならシステムの出力）の両方に鳴ります。相手の発言は今までどおり `[相手]` として文字起こしされ、Claude はそれを読んで話します。相手が話している間は話し終えるまで待ちます。
+
+- **BlackHole 2ch は選ばない**: 相手の声を拾う専用です。Claude の声を流すと、相手には届きません。
+- **システムの入力は MacBook Air のマイクのまま**: BlackHole 16ch にすると、Claude の声が `[自分]` として文字起こしされます。
+- **ミュートすると Claude の声も止まる**: 会議アプリで自分をミュートすると、Claude の声も届きません。同じ入力を通るためです。
+
 ## 困ったとき
 
 | 症状 | 原因と対処 |
@@ -132,6 +161,7 @@ clerk-daemon
 | 「自分」の欄に相手の声も入る | スピーカーの音をマイクが拾っている。イヤホンを使い、複数出力装置からスピーカーを外す |
 | `--list-devices` に BlackHole が出ない | `sudo killall coreaudiod` を実行するか、Mac を再起動する |
 | 音量キーで音量が変わらない | 複数出力装置の仕様。Audio MIDI 設定で装置ごとに調整する |
+| 相手にあなたの声が届かない（Claude の声だけ届く） | LadioCast が起動していないか、入力 1 の **メイン** が消えている |
 | ログに `voice_command_key 'f23' を解決できません` | `config.yaml` の `voice_command_key` を `alt_r` か `null` にする |
 
 いまの出力と入力は、ターミナルでも確認できます。`Default Output Device: Yes` が **複数出力装置** に、`Default Input Device: Yes` が **マイク** に付いていれば正しい状態です。

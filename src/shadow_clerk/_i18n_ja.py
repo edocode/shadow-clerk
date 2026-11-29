@@ -651,7 +651,7 @@ STRINGS_JA: dict[str, str] = {
     "dash.talk_route": "Claude の声を届ける先",
     "dash.talk_route_none": "(なし — 自分にだけ聞こえる)",
     "dash.talk_route_reload": "再読み込み",
-    "dash.talk_route_unavailable": "この環境では使えません（PipeWire が必要）",
+    "dash.talk_route_unavailable": "この環境では使えません（Linux の PipeWire か macOS が必要）",
     "dash.talk_route_connected": "接続中",
     "dash.talk_route_disconnected": "未接続",
     "dash.talk_edit_personas": "persona を編集",

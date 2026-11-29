@@ -123,6 +123,35 @@ macOS asks for these permissions the first time (**System Settings → Privacy &
 | Accessibility, Input Monitoring | Push-to-Talk |
 | Screen Recording | Whole-screen screenshots from the browser extension |
 
+## Step 6 (optional): Let Claude join the meeting
+
+This sends Claude's voice in "Talk with Claude" to the other participants too. The meeting app uses the virtual device **BlackHole 16ch** as its microphone, and both your microphone and Claude's voice are played into it. macOS adds up the sound that several apps play to the same output device, so the other participants hear both.
+
+1. Install BlackHole 16ch and LadioCast, a free App Store app that sends your microphone to another device.
+
+   ```bash
+   brew install blackhole-16ch
+   sudo killall coreaudiod   # load the new device
+   ```
+
+   With two BlackHole devices, auto-detection may pick the wrong one for the other participants, so name it in `config.yaml` and restart clerk-daemon:
+
+   ```yaml
+   monitor_device: BlackHole 2ch
+   ```
+
+2. In LadioCast, set **Input 1** to **MacBook Air Microphone** and **Output Main** to **BlackHole 16ch**. Make sure the **Main** button of Input 1 is lit. Keep LadioCast open during the meeting.
+
+   ![LadioCast with Input 1 on the microphone and Output Main on BlackHole 16ch (Japanese UI)](images/macos_04_ladiocast.png)
+3. In the meeting app, set the microphone to **BlackHole 16ch**. Leave the speaker on the **Multi-Output Device**.
+4. On the dashboard, open **Talk with Claude**, pick **BlackHole 16ch** under **Send Claude's voice to**, and start.
+
+Claude's voice plays to BlackHole 16ch and to the output you listen to (`talk_output_devices`, or the system output when empty). The other participants are still transcribed as `[相手]`, and Claude reads those lines to follow them. While someone is talking, Claude waits until they finish.
+
+- **Do not pick BlackHole 2ch**: it only carries the other participants. Claude's voice played there does not reach them.
+- **Keep the system input on MacBook Air Microphone**: if it is BlackHole 16ch, Claude's voice is transcribed as `[自分]`.
+- **Muting stops Claude too**: if you mute yourself in the meeting app, Claude is muted as well, because both go through the same input.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -132,6 +161,7 @@ macOS asks for these permissions the first time (**System Settings → Privacy &
 | The other participants also appear under your name | The microphone hears the speakers. Use earphones and remove the speakers from the Multi-Output Device |
 | BlackHole is missing from `--list-devices` | Run `sudo killall coreaudiod` or restart the Mac |
 | The volume keys do nothing | A Multi-Output Device limitation. Adjust each device in Audio MIDI Setup |
+| The others hear Claude but not you | LadioCast is not running, or the **Main** button of Input 1 is off |
 | The log says `voice_command_key 'f23'` cannot be resolved | Set `voice_command_key` to `alt_r` or `null` in `config.yaml` |
 
 To check the current output and input from Terminal: `Default Output Device: Yes` should be on **Multi-Output Device** and `Default Input Device: Yes` on the **microphone**.

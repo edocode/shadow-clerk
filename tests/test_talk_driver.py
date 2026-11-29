@@ -179,6 +179,10 @@ class _Route:
     def status(self) -> dict:
         return {"app": self.connected_to[0] if self.connected_to else "", "connected": self.connected_to is not None}
 
+    def make_sink(self, app: str) -> "_Sink":
+        self.sink_for = app
+        return _Sink()
+
 
 class _Sink:
     def __init__(self, fail: bool = False) -> None:
@@ -200,6 +204,16 @@ class _Sink:
         self.stop_event.set()
         if self.order is not None:
             self.order.append("sink")
+
+
+def test_route_makes_its_sink() -> None:
+    route = _Route()
+    d, _w, _m = _driver(route_factory=lambda: route)
+    d._sink_factory = None  # 既定: 届ける先が声の出口を作る（macOS はデバイスに鳴らす）
+    d.start("x", None, None, "BlackHole 16ch")
+    check("sink_factory が無ければ届ける先が出口を作る", getattr(route, "sink_for", "") == "BlackHole 16ch"
+          and d.routed, repr(getattr(route, "sink_for", "")))
+    d.stop()
 
 
 def test_route() -> None:
@@ -995,6 +1009,7 @@ def test_helpers() -> None:
 
 
 if __name__ == "__main__":
+    test_route_makes_its_sink()
     test_start_and_context()
     test_start_failures()
     test_engine_say_and_end()

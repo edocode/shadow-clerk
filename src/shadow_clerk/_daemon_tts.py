@@ -99,7 +99,18 @@ def _play_one(pcm: np.ndarray, sr: int, device: int | None, should_stop: Callabl
             stream.write(pcm[i:i + block].reshape(-1, 1))
 
 
-def play_on_devices(device_names: list[str]) -> PlayFn:
+def _output_targets(device_names: list[str], with_default: bool) -> list[int | None]:
+    """名前を PortAudio の番号に引く。空か with_default ならデフォルト出力（None）も足す。ただし名前で指定済みなら二重に鳴らさない"""
+    import sounddevice as sd
+    targets: list[int | None] = [_resolve_output(n) for n in device_names]
+    if not targets:
+        return [None]
+    if with_default and None not in targets and sd.query_devices(kind="output")["name"] not in device_names:
+        targets.append(None)
+    return targets
+
+
+def play_on_devices(device_names: list[str], with_default: bool = False) -> PlayFn:
     """名前で指定した出力デバイスすべてに同時に再生する関数を返す。空ならデフォルト出力。
 
     再生スレッドの例外は呼び出し側に投げ直す（スレッド内で消えると、無音なのにエラーが出ない）。
@@ -116,7 +127,7 @@ def play_on_devices(device_names: list[str]) -> PlayFn:
                 errors.append(e)
 
         with PORTAUDIO_LOCK:
-            targets = [_resolve_output(n) for n in device_names] or [None]
+            targets = _output_targets(device_names, with_default)
             threads = [threading.Thread(target=run, args=(d,), daemon=True) for d in targets]
             for th in threads:
                 th.start()
@@ -135,7 +146,7 @@ def play_stream_on_devices(device_names: list[str]) -> StreamPlayFn:
         import sounddevice as sd
 
         with PORTAUDIO_LOCK:
-            targets = [_resolve_output(n) for n in device_names] or [None]
+            targets = _output_targets(device_names, False)
             target_srs: list[int] = []
             for d in targets:
                 try:

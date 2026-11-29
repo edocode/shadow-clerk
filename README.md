@@ -861,8 +861,16 @@ Screen captures taken with the [browser extension](#browser-screenshots) during 
 app's microphone input with `pw-link`, so the other participants hear Claude mixed with your microphone, and you
 still hear it in your headset. If the app reopens its microphone, the link is restored automatically. Muting
 yourself in the meeting app mutes Claude too, because the voice goes into the same input. Needs `pw-dump`,
-`pw-link` and `pw-cat`; on other platforms the option is disabled. With a route set, speech plays to PipeWire's
-default output and `talk_output_devices` is not used.
+`pw-link` and `pw-cat`. With a route set, speech plays to PipeWire's default output and `talk_output_devices` is
+not used.
+
+**Sending Claude's voice to a meeting (macOS).** macOS cannot link into another app's recording stream, so the
+choices are output devices instead. Make a second virtual device (such as BlackHole 16ch) the meeting app's
+microphone, play your microphone into it with a free app such as LadioCast, and pick that device under **Send
+Claude's voice to**. Core Audio adds up what several apps play to one device, so the other participants hear both.
+Claude's voice also plays to `talk_output_devices` (empty = the system output) so you hear it. Step by step:
+[macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting). On other platforms the
+option is disabled.
 
 While a meeting app is chosen, the other participants are transcribed as `[Others]` again, so Claude can follow
 them. Claude's own voice also reaches your headset and therefore the monitor channel; monitor lines that overlap
@@ -937,7 +945,7 @@ and `exclude=claude` drops Claude's own `[Claude]` lines, sending nothing when a
 | `talk_voicevox_url` | `http://localhost:50021` | VOICEVOX engine |
 | `talk_speaker_id` | `3` | VOICEVOX style ID |
 | `talk_speed` / `talk_pitch` / `talk_intonation` / `talk_volume` | `1.0` / `0.0` / `1.0` / `1.0` | Speed (0.5–2.0), pitch (-0.15–0.15), intonation (0–2), volume (0–2) |
-| `talk_output_devices` | `[]` | Output device names (empty = default output). Not used when a route is set; pw-cat plays to the default output |
+| `talk_output_devices` | `[]` | Output device names (empty = default output). Not used when a route is set on Linux (pw-cat plays to the default output). On macOS the voice plays to the route device and to these |
 | `talk_engine` | `console` | `console` (AI Console + clerk-talk skill) or `headless` (`claude -p`) |
 | `talk_route_app` | `""` | Last app chosen under "Send Claude's voice to" (start-dialog default). While the speaker (monitor) is muted — e.g. you only route the voice to record a solo practice — Claude behaves as in a one-to-one talk: no "um," before speaking, and practice-language sentences use the browser voice |
 | `talk_echo_tail_sec` | `0.3` | A monitor line that starts within this many seconds after Claude stops speaking is treated as Claude's own voice (covers output and capture latency). Lines that start later are kept. If the other side starts talking right after Claude with no silence gap, the VAD merges the two into one segment and it is dropped |
