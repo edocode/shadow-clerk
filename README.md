@@ -874,19 +874,14 @@ Claude's voice also plays to `talk_output_devices` (empty = the system output) s
 [macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting).
 
 **Sending Claude's voice to a meeting (Windows).** Windows works the same way, with the free
-[VB-CABLE](https://vb-audio.com/Cable/) as the virtual device:
-
-1. Install VB-CABLE and restart Windows. It adds the playback device **CABLE Input** and the recording device
-   **CABLE Output**.
-2. In the meeting app, set the microphone to **CABLE Output**.
-3. Open Sound settings → More sound settings → Recording, open your microphone's Properties, and on the
-   **Listen** tab tick **Listen to this device** with **Playback through this device** set to **CABLE Input**.
-   Windows adds up everything played to one device, so your voice and Claude's both reach the meeting.
-4. Under **Send Claude's voice to**, pick **CABLE Input**.
+[VB-CABLE](https://vb-audio.com/Cable/) as the virtual device: play Claude's voice to **CABLE Input**, set the
+meeting app's microphone to **CABLE Output**, and turn on **Listen to this device** on your own microphone
+(playing through **CABLE Input**) so both reach it. Windows adds up everything played to one device, so your voice
+and Claude's both reach the meeting; "Listen to this device" adds a little delay to your own voice. Step by step:
+[Windows setup, optional section](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#optional-let-claude-join-the-meeting).
 
 Keep your headset (not CABLE Input) as the default playback device: monitor capture records the default device, and
-Claude's voice plays there too (or to `talk_output_devices`) so you hear it. "Listen to this device" adds a little
-delay to your own voice. On other platforms the option is disabled.
+Claude's voice plays there too (or to `talk_output_devices`) so you hear it. On other platforms the option is disabled.
 
 While a meeting app is chosen, the other participants are transcribed as `[Others]` again, so Claude can follow
 them. Claude's own voice also reaches your headset and therefore the monitor channel; monitor lines that overlap

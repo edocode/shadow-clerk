@@ -864,18 +864,15 @@ shadow-clerk は名前付きの PipeWire ストリームから読み上げ、`pw
 にあります。
 
 **Claude の声を会議に届ける（Windows）。** Windows も同じ考え方で、無料の [VB-CABLE](https://vb-audio.com/Cable/) を
-仮想デバイスに使います。
-
-1. VB-CABLE をインストールして Windows を再起動する。再生デバイス **CABLE Input** と録音デバイス **CABLE Output** が増える。
-2. 会議アプリのマイクを **CABLE Output** にする。
-3. サウンドの設定 → サウンドの詳細設定 → 録音 で自分のマイクのプロパティを開き、**聴く** タブで **このデバイスを聴く** に
-   チェックを入れ、**このデバイスを使用して再生する** を **CABLE Input** にする。Windows は同じデバイスに鳴った音を
-   足し合わせるので、自分の声と Claude の声の両方が会議に届く。
-4. **Claude の声を届ける先** で **CABLE Input** を選ぶ。
+仮想デバイスに使います。Claude の声を **CABLE Input** に鳴らし、会議アプリのマイクを **CABLE Output** にし、
+自分のマイクで **このデバイスを聴く**（再生先を **CABLE Input** に）を有効にして、両方がそこに届くようにします。
+Windows は同じデバイスに鳴った音を足し合わせるので、自分の声と Claude の声の両方が会議に届きます。「このデバイスを聴く」を
+通すと自分の声が少し遅れて届きます。手順は
+[Windows セットアップのオプション節](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#オプションclaude-を会議に参加させる)
+にあります。
 
 既定の再生デバイスは CABLE Input ではなくヘッドセットのままにしてください。モニターは既定の再生デバイスを録り、
-Claude の声も自分が聞くためにそこ（または `talk_output_devices`）に鳴ります。「このデバイスを聴く」を通すと、
-自分の声が少し遅れて届きます。ほかの環境では選べません。
+Claude の声も自分が聞くためにそこ（または `talk_output_devices`）に鳴ります。ほかの環境では選べません。
 
 会議アプリを選んでいる間は、相手の発言も `[相手]` として文字起こしされるので、Claude は相手の話も追えます。
 Claude の声は手元のヘッドセットにも鳴るため monitor にも入りますが、読み上げと時間が重なる行
