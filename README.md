@@ -43,7 +43,7 @@ Available on PyPI: <https://pypi.org/project/shadow-clerk/>
 | OS | Status | Notes |
 |----|--------|-------|
 | Linux (PipeWire/PulseAudio) | Supported | Primary development target |
-| Windows 10/11 | Supported | Monitor capture via WASAPI loopback (default playback device) |
+| Windows 10/11 | Supported | Monitor capture via WASAPI loopback (default playback device) — see [Windows-specific notes](#windows-specific-notes) |
 | macOS | Supported | Monitor capture through a virtual audio driver (BlackHole) — see [macOS-specific notes](#macos-specific-notes) |
 
 ### Windows-specific notes

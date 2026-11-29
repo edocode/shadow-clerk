@@ -43,7 +43,7 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 | OS | 対応状況 | 備考 |
 |----|----------|------|
 | Linux (PipeWire/PulseAudio) | 対応 | 主開発ターゲット |
-| Windows 10/11 | 対応 | WASAPI ループバックでモニターキャプチャ（既定の再生デバイスに追従） |
+| Windows 10/11 | 対応 | WASAPI ループバックでモニターキャプチャ（既定の再生デバイスに追従） — [Windows 固有の注意点](#windows-固有の注意点) を参照 |
 | macOS | 対応 | 仮想オーディオドライバ（BlackHole）経由でモニターキャプチャ — [macOS 固有の注意点](#macos-固有の注意点) を参照 |
 
 ### Windows 固有の注意点
