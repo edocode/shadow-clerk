@@ -48,6 +48,8 @@ Available on PyPI: <https://pypi.org/project/shadow-clerk/>
 
 ### Windows-specific notes
 
+For a step-by-step walkthrough, including the optional VB-CABLE setup to let Claude join a meeting, see [docs/windows-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md).
+
 #### Prerequisites (PowerShell, uv, Git)
 
 A fresh Windows install has neither `uv` nor `git`. Run every command below in **PowerShell**:

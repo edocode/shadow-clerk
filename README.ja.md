@@ -48,6 +48,8 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 
 ### Windows 固有の注意点
 
+画面付きの手順（Claude を会議に参加させるための VB-CABLE のオプション設定を含む）は [docs/windows-setup.ja.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md) を参照。
+
 #### 事前準備（PowerShell・uv・Git）
 
 Windows には標準で `uv` も `git` も入っていません。以下のコマンドはすべて **PowerShell** で実行します:
