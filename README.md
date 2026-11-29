@@ -1,5 +1,7 @@
 # Shadow Clerk
 
+[日本語](https://github.com/edocode/shadow-clerk/blob/main/README.ja.md)
+
 [![PyPI version](https://img.shields.io/pypi/v/shadow-clerk.svg)](https://pypi.org/project/shadow-clerk/)
 [![Python versions](https://img.shields.io/pypi/pyversions/shadow-clerk.svg)](https://pypi.org/project/shadow-clerk/)
 
