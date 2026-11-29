@@ -332,7 +332,7 @@ STRINGS_EN_NEXT: dict[str, str] = {
     "nx.talk_route_self": "Only I hear it",
     "nx.talk_route_self_hint": "For consulting or practising alone",
     "nx.talk_route_app": "Also into the meeting app",
-    "nx.talk_route_app_hint": "Others hear Claude too. On Linux (PipeWire) the apps recording audio right now are listed; reload with ↻ after joining the meeting. On macOS the output devices are listed; pick the virtual device the meeting app uses as its mic (such as BlackHole 16ch). Unavailable elsewhere",
+    "nx.talk_route_app_hint": "Others hear Claude too. On Linux (PipeWire) the apps recording audio right now are listed; reload with ↻ after joining the meeting. On macOS and Windows the output devices are listed; pick the virtual device the meeting app uses as its mic (BlackHole 16ch on macOS, CABLE Input on Windows). Unavailable elsewhere",
     "nx.talk_route_reload": "Reload the app list",
     "nx.talk_route_empty": "No app is playing audio. Reload with ↻ after joining the meeting",
     "nx.talk_voice": "🔈 Voice settings",

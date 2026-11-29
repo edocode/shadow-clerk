@@ -6,6 +6,9 @@ TTS の再生ストリームを会議アプリの録音ストリームにもつ�
 macOS ではアプリの録音ストリームを外からつなげない。代わりに仮想の出力デバイス（BlackHole 16ch など）に鳴らし、
 会議アプリのマイクをそのデバイスにする。Core Audio は同じデバイスへの複数アプリの出力を足し合わせるので、
 マイクの音を別のアプリ（LadioCast など）で同じデバイスに流せば、相手には両方が届く。
+
+Windows も同じ考え方。VB-CABLE の「CABLE Input」に鳴らし、会議アプリのマイクを「CABLE Output」にする。
+共有モードの WASAPI も同じデバイスへの出力を足し合わせるので、マイクはサウンド設定の「このデバイスを聴く」で流せばよい。
 """
 from __future__ import annotations
 
@@ -221,13 +224,26 @@ class PipeWireRoute:
         return PwCatSink()
 
 
+# Windows の PortAudio は同じデバイスをホスト API ごとに列挙し、MME では名前が 31 文字で切れる。
+# 候補はサウンド設定と同じ名前で一度ずつ並ぶ WASAPI に絞る
+WINDOWS_HOSTAPI = "Windows WASAPI"
+
+
+def pick_output_devices(devices: list[dict], hostapis: list[dict], platform: str = sys.platform) -> list[dict]:
+    outs = [d for d in devices if d["max_output_channels"] > 0]
+    if platform != "win32":
+        return outs
+    wasapi = [d for d in outs if hostapis[d["hostapi"]]["name"] == WINDOWS_HOSTAPI]
+    return wasapi or outs
+
+
 def _output_devices() -> list[dict]:
     import sounddevice as sd
-    return [d for d in sd.query_devices() if d["max_output_channels"] > 0]
+    return pick_output_devices(list(sd.query_devices()), list(sd.query_hostapis()))
 
 
 class DeviceRoute:
-    """macOS: 会議アプリがマイクとして使う出力デバイスに鳴らす。届ける先（app）はデバイス名"""
+    """macOS / Windows: 会議アプリがマイクとして使う出力デバイスに鳴らす。届ける先（app）はデバイス名"""
 
     def __init__(self, devices: Callable[[], list[dict]] = _output_devices) -> None:
         self._devices = devices
@@ -288,6 +304,6 @@ def make_route() -> TalkRoute:
         route = PipeWireRoute()
         if route.available():
             return route
-    if sys.platform == "darwin":
+    if sys.platform in ("darwin", "win32"):
         return DeviceRoute()
     return NullRoute()
