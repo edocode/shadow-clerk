@@ -141,6 +141,8 @@ This sends Claude's voice in "Talk with Claude" to the other participants too. T
    ```
 
 2. In LadioCast, set **Input 1** to **MacBook Air Microphone** and **Output Main** to **BlackHole 16ch**. Make sure the **Main** button of Input 1 is lit. Keep LadioCast open during the meeting.
+
+   ![LadioCast with Input 1 on the microphone and Output Main on BlackHole 16ch (Japanese UI)](images/macos_04_ladiocast.png)
 3. In the meeting app, set the microphone to **BlackHole 16ch**. Leave the speaker on the **Multi-Output Device**.
 4. On the dashboard, open **Talk with Claude**, pick **BlackHole 16ch** under **Send Claude's voice to**, and start.
 

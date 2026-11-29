@@ -140,7 +140,9 @@ clerk-daemon
    monitor_device: BlackHole 2ch
    ```
 
-2. LadioCast を起動し、**Input 1** を **MacBook Air のマイク** に、**Output Main** を **BlackHole 16ch** にします。Input 1 の **Main** ボタンが点いていることを確かめます。会議の間は LadioCast を開いたままにします。
+2. LadioCast を起動し、**入力 1** を **MacBook Air のマイク** に、**出力 メイン** を **BlackHole 16ch** にします。入力 1 の **メイン** ボタンが点いていることを確かめます（英語表示では Input 1・Output Main・Main）。会議の間は LadioCast を開いたままにします。
+
+   ![LadioCast で入力 1 をマイク、出力 メインを BlackHole 16ch にした画面](images/macos_04_ladiocast.png)
 3. 会議アプリのマイクを **BlackHole 16ch** にします。スピーカーは今までどおり **複数出力装置** のままにします。
 4. ダッシュボードの **Claude と会議** の **Claude の声を届ける先** で **BlackHole 16ch** を選んで開始します。
 
@@ -159,7 +161,7 @@ Claude の声は BlackHole 16ch と、あなたが聞いている出力（`talk_
 | 「自分」の欄に相手の声も入る | スピーカーの音をマイクが拾っている。イヤホンを使い、複数出力装置からスピーカーを外す |
 | `--list-devices` に BlackHole が出ない | `sudo killall coreaudiod` を実行するか、Mac を再起動する |
 | 音量キーで音量が変わらない | 複数出力装置の仕様。Audio MIDI 設定で装置ごとに調整する |
-| 相手にあなたの声が届かない（Claude の声だけ届く） | LadioCast が起動していないか、Input 1 の **Main** が消えている |
+| 相手にあなたの声が届かない（Claude の声だけ届く） | LadioCast が起動していないか、入力 1 の **メイン** が消えている |
 | ログに `voice_command_key 'f23' を解決できません` | `config.yaml` の `voice_command_key` を `alt_r` か `null` にする |
 
 いまの出力と入力は、ターミナルでも確認できます。`Default Output Device: Yes` が **複数出力装置** に、`Default Input Device: Yes` が **マイク** に付いていれば正しい状態です。
