@@ -8,7 +8,7 @@
 A tool that records web meeting audio (your microphone and the speaker output) in real time and transcribes it, with live translation and meeting minutes. On top of that it can:
 
 - run an AI assistant (Claude Code or Codex) beside the meeting in the **AI Console**, which points out open questions as the meeting goes and can write the minutes;
-- let you **talk a topic through with Claude** by voice (VOICEVOX speech), and on Linux with PipeWire send Claude's voice into a meeting app;
+- let you **talk a topic through with Claude** by voice (VOICEVOX speech), and send Claude's voice into a meeting app (Linux with PipeWire, macOS or Windows with a virtual audio device);
 - start and end meeting sessions from **Google Calendar**;
 - put **screenshots** (a browser tab or the whole screen) on the transcript timeline with a Chrome extension.
 
@@ -47,6 +47,8 @@ Available on PyPI: <https://pypi.org/project/shadow-clerk/>
 | macOS | Supported | Monitor capture through a virtual audio driver (BlackHole) — see [macOS-specific notes](#macos-specific-notes) |
 
 ### Windows-specific notes
+
+For a step-by-step walkthrough, including the optional VB-CABLE setup to let Claude join a meeting, see [docs/windows-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md).
 
 #### Prerequisites (PowerShell, uv, Git)
 
@@ -93,7 +95,7 @@ Other notes:
 - **`voice_command_key`**: The default `f23` is a Linux/xremap convention. On Windows set it to `null` (disable PTT) or to one of `menu`/`ctrl_r`/`ctrl_l`/`alt_r`/`alt_l`/`shift_r`/`shift_l` in `config.yaml`.
 - **Stopping the daemon**: `clerk-util stop` works (Windows path uses `taskkill`). `clerk-util start` runs the daemon in the foreground with Ctrl+C handling, mirroring Linux. `clerk-daemon --daemon` detaches instead: there is no `fork()`, so it relaunches itself with `DETACHED_PROCESS` and the parent exits.
 - **AI Console**: uses ConPTY through [pywinpty](https://github.com/andfoy/pywinpty), declared as a Windows-only dependency. Without it the daemon still runs; only the console reports the missing package and refuses to start.
-- **Talk with Claude**: sending Claude's voice into a meeting app needs PipeWire, so that option is disabled on Windows.
+- **Talk with Claude**: sending Claude's voice into a meeting app goes through a virtual audio cable such as VB-CABLE. See [Talk with Claude](#talk-with-claude).
 - **Standalone binary**: `clerk-daemon.exe` and `clerk-util.exe` can be built with PyInstaller. See [Building standalone binaries](#building-standalone-binaries).
 
 #### Desktop shortcuts
@@ -160,7 +162,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 - **Permissions** (System Settings → Privacy & Security): **Microphone** for the terminal you launch from; **Accessibility** and **Input Monitoring** for Push-to-Talk; **Screen Recording** for the extension's whole-screen screenshots.
 - **`voice_command_key`**: Mac keyboards have no `f23` or Menu key. Set it to `alt_r` (right Option), another modifier, `f13`–`f20`, or `null`.
 - **Data directory**: `~/.local/share/shadow-clerk`, the same as Linux.
-- **Talk with Claude**: sending Claude's voice into a meeting app needs PipeWire, so that option is disabled on macOS.
+- **Talk with Claude**: sending Claude's voice into a meeting app uses a virtual audio device (BlackHole) instead of PipeWire. See [Talk with Claude](#talk-with-claude).
 - **Docker**: not supported (the image expects a Linux PulseAudio socket).
 
 ## Features and requirements
@@ -183,7 +185,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | [Spell check](#optional-spell-check-pre-translation-correction) (pre-translation) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI Console](#ai-console) (meeting assistant) | Claude Code or Codex CLI, skill from `clerk-util install-skill` | — | — | `auto_analyze`, `ai_assistant_command` |
 | [Talk with Claude](#talk-with-claude) | Claude Code CLI, a running VOICEVOX engine | — | — | `talk_*` |
-| Send Claude's voice into a meeting app | Linux with PipeWire (`pw-dump`, `pw-link`, `pw-cat`) | — | — | `talk_route_app` |
+| Send Claude's voice into a meeting app | Linux with PipeWire (`pw-dump`, `pw-link`, `pw-cat`); macOS or Windows with a virtual audio device (BlackHole / VB-CABLE) | — | — | `talk_route_app` |
 | [Speaker diarization](#optional-speaker-diarization) (`[相手A]`, `[相手B]`… on the remote side, naming, voiceprints, names during the meeting) | `diarization` extra | — | — | `speaker_diarization`, `speaker_enrollment` |
 | [Google Calendar](#optional-google-calendar-integration) (auto start/end, expected attendees) | `gcal` extra, OAuth credentials | — | — | `gcal_integration`, `gcal_credentials_file` |
 | [Pronunciation feedback](#optional-pronunciation-feedback) (phoneme-level, English and Japanese, for `clerk-practice`) | `pronounce` extra | — | — | `pronounce_enabled` |
@@ -869,8 +871,17 @@ choices are output devices instead. Make a second virtual device (such as BlackH
 microphone, play your microphone into it with a free app such as LadioCast, and pick that device under **Send
 Claude's voice to**. Core Audio adds up what several apps play to one device, so the other participants hear both.
 Claude's voice also plays to `talk_output_devices` (empty = the system output) so you hear it. Step by step:
-[macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting). On other platforms the
-option is disabled.
+[macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting).
+
+**Sending Claude's voice to a meeting (Windows).** Windows works the same way, with the free
+[VB-CABLE](https://vb-audio.com/Cable/) as the virtual device: play Claude's voice to **CABLE Input**, set the
+meeting app's microphone to **CABLE Output**, and turn on **Listen to this device** on your own microphone
+(playing through **CABLE Input**) so both reach it. Windows adds up everything played to one device, so your voice
+and Claude's both reach the meeting; "Listen to this device" adds a little delay to your own voice. Step by step:
+[Windows setup, optional section](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#optional-let-claude-join-the-meeting).
+
+Keep your headset (not CABLE Input) as the default playback device: monitor capture records the default device, and
+Claude's voice plays there too (or to `talk_output_devices`) so you hear it. On other platforms the option is disabled.
 
 While a meeting app is chosen, the other participants are transcribed as `[Others]` again, so Claude can follow
 them. Claude's own voice also reaches your headset and therefore the monitor channel; monitor lines that overlap
@@ -945,7 +956,7 @@ and `exclude=claude` drops Claude's own `[Claude]` lines, sending nothing when a
 | `talk_voicevox_url` | `http://localhost:50021` | VOICEVOX engine |
 | `talk_speaker_id` | `3` | VOICEVOX style ID |
 | `talk_speed` / `talk_pitch` / `talk_intonation` / `talk_volume` | `1.0` / `0.0` / `1.0` / `1.0` | Speed (0.5–2.0), pitch (-0.15–0.15), intonation (0–2), volume (0–2) |
-| `talk_output_devices` | `[]` | Output device names (empty = default output). Not used when a route is set on Linux (pw-cat plays to the default output). On macOS the voice plays to the route device and to these |
+| `talk_output_devices` | `[]` | Output device names (empty = default output). Not used when a route is set on Linux (pw-cat plays to the default output). On macOS and Windows the voice plays to the route device and to these |
 | `talk_engine` | `console` | `console` (AI Console + clerk-talk skill) or `headless` (`claude -p`) |
 | `talk_route_app` | `""` | Last app chosen under "Send Claude's voice to" (start-dialog default). While the speaker (monitor) is muted — e.g. you only route the voice to record a solo practice — Claude behaves as in a one-to-one talk: no "um," before speaking, and practice-language sentences use the browser voice |
 | `talk_echo_tail_sec` | `0.3` | A monitor line that starts within this many seconds after Claude stops speaking is treated as Claude's own voice (covers output and capture latency). Lines that start later are kept. If the other side starts talking right after Claude with no silence gap, the VAD merges the two into one segment and it is dropped |

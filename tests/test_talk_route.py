@@ -7,7 +7,7 @@ import json
 import sys
 import time
 
-from shadow_clerk._daemon_talk_route import DeviceRoute, DeviceSink, NullRoute, PipeWireRoute
+from shadow_clerk._daemon_talk_route import DeviceRoute, DeviceSink, NullRoute, PipeWireRoute, pick_output_devices
 from shadow_clerk.domain import RouteTarget
 
 results: list[bool] = []
@@ -211,6 +211,21 @@ def test_device_route() -> None:
           and r.make_sink("BlackHole 16ch").start() == "BlackHole 16ch")
 
 
+def test_pick_output_devices() -> None:
+    hostapis = [{"name": "MME"}, {"name": "Windows DirectSound"}, {"name": "Windows WASAPI"}]
+    cable = "CABLE Input (VB-Audio Virtual Cable)"
+    devs = [{"name": "CABLE Input (VB-Audio Virtual C", "hostapi": 0, "max_output_channels": 2},
+            {"name": "CABLE Output (VB-Audio Virtual ", "hostapi": 0, "max_output_channels": 0},
+            {"name": cable, "hostapi": 1, "max_output_channels": 2},
+            {"name": cable, "hostapi": 2, "max_output_channels": 2},
+            {"name": "Speakers (Realtek(R) Audio)", "hostapi": 2, "max_output_channels": 2}]
+    check("Windows は WASAPI の出力だけを一度ずつ並べる",
+          [d["name"] for d in pick_output_devices(devs, hostapis, "win32")] == [cable, "Speakers (Realtek(R) Audio)"])
+    check("WASAPI が無ければ出力すべて",
+          len(pick_output_devices([d for d in devs if d["hostapi"] != 2], hostapis, "win32")) == 2)
+    check("macOS は出力すべて", len(pick_output_devices(devs, hostapis, "darwin")) == 4)
+
+
 def test_device_sink_plays_to_target_and_self() -> None:
     calls: list[tuple[list[str], bool]] = []
 
@@ -236,5 +251,6 @@ if __name__ == "__main__":
     test_failure_logged_once()
     test_available_and_null()
     test_device_route()
+    test_pick_output_devices()
     test_device_sink_plays_to_target_and_self()
     sys.exit(0 if all(results) else 1)

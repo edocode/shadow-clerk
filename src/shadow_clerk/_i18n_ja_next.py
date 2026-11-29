@@ -332,7 +332,7 @@ STRINGS_JA_NEXT: dict[str, str] = {
     "nx.talk_route_self": "自分にだけ聞こえる",
     "nx.talk_route_self_hint": "一人で相談・練習するとき",
     "nx.talk_route_app": "会議アプリにも流す",
-    "nx.talk_route_app_hint": "相手にも Claude の声が聞こえます。Linux（PipeWire）では、いま録音しているアプリが並ぶので、会議に入ってから ↻ で読み直してください。macOS では出力デバイスが並ぶので、会議アプリがマイクにしている仮想デバイス（BlackHole 16ch など）を選びます。ほかの環境では選べません",
+    "nx.talk_route_app_hint": "相手にも Claude の声が聞こえます。Linux（PipeWire）では、いま録音しているアプリが並ぶので、会議に入ってから ↻ で読み直してください。macOS と Windows では出力デバイスが並ぶので、会議アプリがマイクにしている仮想デバイス（macOS は BlackHole 16ch、Windows は CABLE Input など）を選びます。ほかの環境では選べません",
     "nx.talk_route_reload": "アプリの一覧を読み直す",
     "nx.talk_route_empty": "いま音を出しているアプリがありません。会議に入ってから ↻ で読み直してください",
     "nx.talk_voice": "🔈 声の設定",

@@ -8,7 +8,7 @@
 Web会議の音声（自分のマイクとスピーカー出力）をリアルタイムで録音・文字起こしするツール。翻訳や議事録生成もできる。さらに次のこともできる:
 
 - **AI コンソール**で AI アシスタント（Claude Code または Codex）を会議に同席させ、進行中に不明点を指摘させたり、議事録を書かせたりする
-- **Claude と声で議論する**（VOICEVOX で読み上げ）。Linux + PipeWire なら Claude の声を会議アプリに流せる
+- **Claude と声で議論する**（VOICEVOX で読み上げ）。Claude の声を会議アプリに流すこともできる（Linux は PipeWire、macOS / Windows は仮想オーディオデバイス経由）
 - **Google カレンダー**の予定に合わせて会議セッションを開始・終了する
 - Chrome 拡張で**スクリーンショット**（ブラウザのタブか画面全体）を transcript の時系列に差し込む
 
@@ -47,6 +47,8 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 | macOS | 対応 | 仮想オーディオドライバ（BlackHole）経由でモニターキャプチャ — [macOS 固有の注意点](#macos-固有の注意点) を参照 |
 
 ### Windows 固有の注意点
+
+画面付きの手順（Claude を会議に参加させるための VB-CABLE のオプション設定を含む）は [docs/windows-setup.ja.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md) を参照。
 
 #### 事前準備（PowerShell・uv・Git）
 
@@ -93,7 +95,7 @@ uv tool update-shell
 - **`voice_command_key`**: デフォルトの `f23` は Linux/xremap 用の慣習。Windows では `null`(PTT 無効)または `menu`/`ctrl_r`/`ctrl_l`/`alt_r`/`alt_l`/`shift_r`/`shift_l` のいずれかを `config.yaml` で設定する。
 - **daemon の停止**: `clerk-util stop` が動作する(Windows では内部で `taskkill` を使用)。`clerk-util start` はフォアグラウンドで起動し Ctrl+C で停止できる(Linux と同じ挙動)。`clerk-daemon --daemon` は分離起動する: `fork()` が無いので `DETACHED_PROCESS` で自分を起こし直し、親は抜ける。
 - **AI コンソール**: ConPTY を [pywinpty](https://github.com/andfoy/pywinpty) 経由で使う(Windows 限定 dep として宣言済み)。入っていなくても daemon 自体は動き、コンソールだけが「pywinpty が要る」と報告して起動しない。
-- **Claude と会議**: Claude の声を会議アプリに届ける機能は PipeWire が前提なので、Windows では選べない。
+- **Claude と会議**: Claude の声を会議アプリに届けるには VB-CABLE などの仮想オーディオケーブルを使う。[Claude と会議](#claude-と会議)を参照。
 - **スタンドアロンバイナリ**: `clerk-daemon.exe` と `clerk-util.exe` を PyInstaller で作れる。[スタンドアロンバイナリのビルド](#スタンドアロンバイナリのビルド)を参照。
 
 #### デスクトップショートカット
@@ -160,7 +162,7 @@ brew install blackhole-2ch                            # または BlackHole 配�
 - **許可**（システム設定 → プライバシーとセキュリティ）: 起動するターミナルに **マイク**。Push-to-Talk を使うなら **アクセシビリティ** と **入力監視**。拡張機能の画面全体スクリーンショットを使うなら **画面収録**
 - **`voice_command_key`**: Mac のキーボードには `f23` も Menu キーもありません。`alt_r`（右 Option）などの修飾キー、`f13`〜`f20`、または `null` にします
 - **データディレクトリ**: Linux と同じ `~/.local/share/shadow-clerk`
-- **Claude と会議**: Claude の声を会議アプリに流す機能は PipeWire が必要なため、macOS では無効です
+- **Claude と会議**: Claude の声を会議アプリに流す機能は、PipeWire の代わりに仮想オーディオデバイス（BlackHole）を使う。[Claude と会議](#claude-と会議)を参照
 - **Docker**: 非対応（イメージは Linux の PulseAudio ソケットを前提にしています）
 
 ## 機能と必要なもの
@@ -183,7 +185,7 @@ brew install blackhole-2ch                            # または BlackHole 配�
 | [誤字訂正](#オプション-誤字訂正翻訳前補正) (翻訳前) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI コンソール](#ai-コンソール)（会議アシスタント） | Claude Code または Codex の CLI、`clerk-util install-skill` で入れるスキル | — | — | `auto_analyze`, `ai_assistant_command` |
 | [Claude と会議](#claude-と会議) | Claude Code の CLI、起動済みの VOICEVOX エンジン | — | — | `talk_*` |
-| Claude の声を会議アプリに届ける | Linux + PipeWire（`pw-dump`・`pw-link`・`pw-cat`） | — | — | `talk_route_app` |
+| Claude の声を会議アプリに届ける | Linux + PipeWire（`pw-dump`・`pw-link`・`pw-cat`）/ macOS・Windows は仮想オーディオデバイス（BlackHole・VB-CABLE） | — | — | `talk_route_app` |
 | [話者分離](#オプション-話者分離)（相手側に `[相手A]`, `[相手B]`… を付与、名前付け、声紋、会議中の名前表示） | `diarization` extra | — | — | `speaker_diarization`, `speaker_enrollment` |
 | [Google Calendar](#オプション-google-calendar-連携)（会議の自動開始・終了、参加予定者） | `gcal` extra、OAuth 認証情報 | — | — | `gcal_integration`, `gcal_credentials_file` |
 | [発音フィードバック](#オプション-発音フィードバック)（音素レベル、英語・日本語、`clerk-practice` 用） | `pronounce` extra | — | — | `pronounce_enabled` |
@@ -859,7 +861,18 @@ shadow-clerk は名前付きの PipeWire ストリームから読み上げ、`pw
 自分のマイクの音もそこに流して、**Claude の声を届ける先** でそのデバイスを選びます。Core Audio は同じデバイスに鳴った
 複数のアプリの音を足し合わせるので、相手には両方が届きます。Claude の声は自分が聞く `talk_output_devices`（空なら
 システムの出力）にも鳴ります。手順は [macOS セットアップの手順 6](docs/macos-setup.ja.md#手順-6任意-claude-を会議に参加させる)
-にあります。ほかの環境では選べません。
+にあります。
+
+**Claude の声を会議に届ける（Windows）。** Windows も同じ考え方で、無料の [VB-CABLE](https://vb-audio.com/Cable/) を
+仮想デバイスに使います。Claude の声を **CABLE Input** に鳴らし、会議アプリのマイクを **CABLE Output** にし、
+自分のマイクで **このデバイスを聴く**（再生先を **CABLE Input** に）を有効にして、両方がそこに届くようにします。
+Windows は同じデバイスに鳴った音を足し合わせるので、自分の声と Claude の声の両方が会議に届きます。「このデバイスを聴く」を
+通すと自分の声が少し遅れて届きます。手順は
+[Windows セットアップのオプション節](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#オプションclaude-を会議に参加させる)
+にあります。
+
+既定の再生デバイスは CABLE Input ではなくヘッドセットのままにしてください。モニターは既定の再生デバイスを録り、
+Claude の声も自分が聞くためにそこ（または `talk_output_devices`）に鳴ります。ほかの環境では選べません。
 
 会議アプリを選んでいる間は、相手の発言も `[相手]` として文字起こしされるので、Claude は相手の話も追えます。
 Claude の声は手元のヘッドセットにも鳴るため monitor にも入りますが、読み上げと時間が重なる行
@@ -929,7 +942,7 @@ AI分析 タブの `/θ/`・`/θɪŋk/` のような発音記号は、同梱の�
 | `talk_voicevox_url` | `http://localhost:50021` | VOICEVOX エンジン |
 | `talk_speaker_id` | `3` | VOICEVOX のスタイル ID |
 | `talk_speed` / `talk_pitch` / `talk_intonation` / `talk_volume` | `1.0` / `0.0` / `1.0` / `1.0` | 話速 (0.5〜2.0)・音高 (-0.15〜0.15)・抑揚 (0〜2)・音量 (0〜2) |
-| `talk_output_devices` | `[]` | 再生先のデバイス名（空ならデフォルト出力）。Linux で届ける先を選んだときは使われず、pw-cat がデフォルト出力に鳴らす。macOS では届ける先のデバイスとここの両方に鳴らす |
+| `talk_output_devices` | `[]` | 再生先のデバイス名（空ならデフォルト出力）。Linux で届ける先を選んだときは使われず、pw-cat がデフォルト出力に鳴らす。macOS と Windows では届ける先のデバイスとここの両方に鳴らす |
 | `talk_engine` | `console` | `console`（AI コンソール + clerk-talk スキル）または `headless`（`claude -p`） |
 | `talk_route_app` | `""` | 最後に選んだ「Claude の声を届ける先」のアプリ（開始モーダルの初期値）。スピーカー（monitor）をミュートしている間（録画のために声を流すだけの1人の練習など）は1対1と同じに振る舞い、話す前の「あの、」を出さず、練習言語の文はブラウザの声で読む |
 | `talk_echo_tail_sec` | `0.3` | Claude が話し終えてからこの秒数までに始まった monitor の行を Claude 自身の声とみなす（出力と録音の遅れ分）。それより後に始まった行は残す。Claude の直後に無音を挟まず相手が話し始めると、VAD が1区間にまとめるためその区間は捨てられる |
