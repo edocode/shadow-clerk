@@ -111,7 +111,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
   - `/api/glossary` — 用語集（glossary.txt）を返却
   - `/api/models` — 利用可能な ASR モデル一覧
   - `/api/audio-devices` — 選択可能な音声デバイス一覧（監視スレッドが保持するスナップショット、CLI 固定情報を含む）
-  - `/api/gcal-events` — Google Calendar イベント一覧（gcal_integration 有効時）
+  - `/api/gcal-events` — Google Calendar イベント一覧（gcal_integration 有効時）。パラメータなしはポーリングのキャッシュ（今日の予定）、`?from=<ISO>&days=<1-31>` はその範囲をその場で取得（ダッシュボードの「今後の予定」）。各イベントに会議名 `meeting` を付ける
   - `/api/search?q=...` — transcript の全文検索
 - **エンドポイント (POST)**:
   - `/api/command` — コマンド送信（`.clerk_command` に書き込み）
@@ -139,6 +139,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - 前後バッファ: `gcal_buffer_minutes`（開始 N 分前）/ `gcal_end_buffer_minutes`（終了 N 分後）
 - Transcript ファイル名に予定タイトルが `@meeting-name` として付与される
 - スレッドは `gcal-monitor`（daemon スレッド）
+- 範囲取得（`GCalMonitor.fetch_range`）はダッシュボードのリクエストのスレッドで動く。ポーリングの service はスレッド安全でないので共有せず、認証情報から毎回 service を作る
 
 依存: `google-auth-oauthlib`, `google-api-python-client`（`uv sync --extra gcal` で追加）
 
