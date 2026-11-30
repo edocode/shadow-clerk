@@ -82,7 +82,7 @@ OS ごとの部分は OS 別のセットアップガイドにある。以下の�
 ### Docker（Linux）
 
 PulseAudio か PipeWire が動いている Linux なら、以下の手順 1 と 2 の代わりに Docker を使える。イメージに Python と PortAudio が
-入っていて、docker-compose なら [Claude と会話](#claude-と会話) 用の VOICEVOX も一緒に起動できる。[Docker](#docker) を参照。
+入っている。Claude Code CLI を使う機能と Push-to-Talk はコンテナでは動かない。[Docker](#docker) を参照。
 Windows と macOS の Docker には対応していない。
 
 ### 1. インストールの前に
@@ -451,64 +451,49 @@ gcal_end_buffer_minutes: 1    # 予定終了の N 分後に end_meeting を送�
 
 ## Docker
 
-Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。Linux ホストで PulseAudio / PipeWire が動いていることが前提です。
+Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。PulseAudio か PipeWire（PulseAudio
+互換ソケットあり。`ls /run/user/$(id -u)/pulse/native` で確かめられます）が動いている Linux ホストが前提です。
+Windows と macOS の Docker には対応していません。
+
+文字起こし、LibreTranslate や OpenAI 互換 API での翻訳、ダッシュボードは動きます。次はコンテナでは動きません。
+
+- Claude Code CLI を使うもの（イメージに入っていません）: [AI コンソール](#ai-コンソール)、
+  [Claude と会話](#claude-と会話)、`claude` での翻訳・議事録
+- Push-to-Talk（コンテナからキーボードを読めません）
+- Claude の声を会議に届ける機能
+
+コンテナはあなたのユーザーで動くので、データディレクトリに書くファイルもあなたの所有になります。マウントするフォルダーは
+先に作っておいてください。Docker に作らせると root の所有になります。
 
 ### shadow-clerk 単体
 
 ```bash
-# イメージをビルドして起動（フォアグラウンド）
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
   -p 8765:8765 \
   -v "$HOME/.local/share/shadow-clerk:/data" \
+  -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
-  -e SHADOW_CLERK_DATA_DIR=/data \
   -e PULSE_SERVER=unix:/run/pulse/native \
   shadow-clerk
 ```
 
-ダッシュボードは <http://localhost:8765> で開けます。
+ダッシュボードは <http://localhost:8765> で開けます。データディレクトリ（設定・文字起こし・翻訳・議事録）と Whisper の
+モデルのキャッシュは、ローカルインストールと共有します。
 
-### VOICEVOX 込みで docker-compose
+### docker-compose
 
-`docker-compose.yml` は shadow-clerk と [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) をまとめて起動します。
-
-```bash
-# 起動（初回はビルドに数分かかります）
-docker compose up
-```
-
-起動後、ダッシュボードの **Settings → talk_voicevox_url** を `http://voicevox:50021` に変更するか、`data/config.yaml` に次の行を追加してください：
-
-```yaml
-talk_voicevox_url: http://voicevox:50021
-```
-
-ローカルインストール時と同じ `~/.local/share/shadow-clerk/` をマウントするため、設定・文字起こし・翻訳・要約を共有できます。
-
-#### PulseAudio ソケットのパスについて
-
-`docker-compose.yml` は `${UID}` を参照します（未設定時は `1000`）。シェルが `UID` をエクスポートしていない場合は次のように指定してください：
+`docker-compose.yml` は同じフォルダーをマウントし、[VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) も
+起動します（コンテナで Claude と会話が動くようになったとき用。上を参照）。`UID` と `GID` を使いますが、たいていのシェルは
+これをエクスポートしないので、一度 `.env` ファイルに書いておきます。
 
 ```bash
-UID=$(id -u) docker compose up
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
+printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
+docker compose up        # 初回はビルドに数分かかります
 ```
-
-または `.env` ファイルを作成しておくと毎回不要です：
-
-```
-UID=1001   # id -u の値に合わせる
-```
-
-#### PipeWire を使っている場合
-
-PipeWire の PulseAudio 互換ソケットを使います。パスを確認して `docker-compose.yml` の `volumes` と `PULSE_SERVER` を置き換えてください：
-
-```bash
-ls /run/user/$(id -u)/pulse/native   # このファイルがあれば PipeWire が PulseAudio 互換ソケットを提供中
-```
-
-ソケットが存在すれば、上記の PulseAudio 設定がそのまま動きます。
 
 #### GPU（CUDA）でより速い文字起こし
 

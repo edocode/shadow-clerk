@@ -1,10 +1,13 @@
 services:
   shadow-clerk:
     build: .
+    # ホストのユーザーで動かす。root だとデータディレクトリに root 所有のファイルができる
+    user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "8765:8765"
     volumes:
       - ${HOME}/.local/share/shadow-clerk:/data
+      - ${HOME}/.cache/huggingface:/cache/huggingface
       - /run/user/${UID:-1000}/pulse:/run/pulse
     environment:
       SHADOW_CLERK_DATA_DIR: /data

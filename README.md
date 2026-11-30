@@ -82,7 +82,7 @@ Each OS has a setup guide for its own parts. The steps below link to the right s
 ### Docker (Linux)
 
 On a Linux host with PulseAudio or PipeWire, Docker can replace steps 1 and 2 below: the image brings Python and
-PortAudio, and docker-compose can start VOICEVOX for [Talk with Claude](#talk-with-claude) too. See [Docker](#docker).
+PortAudio. Features that run the Claude Code CLI and Push-to-Talk do not work in the container. See [Docker](#docker).
 Docker is not supported on Windows or macOS.
 
 ### 1. Before you install
@@ -458,64 +458,50 @@ symbols and the model voice switch to British English.
 
 ## Docker
 
-Docker runs shadow-clerk without setting up Python or PortAudio. The Linux host must be running PulseAudio or PipeWire.
+Docker runs shadow-clerk without setting up Python or PortAudio. It needs a Linux host running PulseAudio or PipeWire
+(with its PulseAudio-compatible socket: `ls /run/user/$(id -u)/pulse/native` shows it). Docker on Windows and macOS is
+not supported.
+
+Transcription, translation through LibreTranslate or an OpenAI-compatible API, and the dashboard work. These do not
+work in the container:
+
+- Anything that runs the Claude Code CLI, which the image does not include: the [AI Console](#ai-console),
+  [Talk with Claude](#talk-with-claude), and translation or minutes with `claude`
+- Push-to-Talk (the container cannot read the keyboard)
+- Sending Claude's voice to a meeting
+
+The container runs as your user, so the files it writes in the data directory stay yours. Create the mounted folders
+first; a folder Docker creates itself belongs to root.
 
 ### shadow-clerk only
 
 ```bash
-# Build the image and run it (foreground)
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
   -p 8765:8765 \
   -v "$HOME/.local/share/shadow-clerk:/data" \
+  -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
-  -e SHADOW_CLERK_DATA_DIR=/data \
   -e PULSE_SERVER=unix:/run/pulse/native \
   shadow-clerk
 ```
 
-The dashboard is at <http://localhost:8765>.
+The dashboard is at <http://localhost:8765>. It shares the data directory (settings, transcripts, translations,
+minutes) and the Whisper model cache with a local install.
 
-### docker-compose with VOICEVOX
+### docker-compose
 
-`docker-compose.yml` starts shadow-clerk together with [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine).
-
-```bash
-# Start (the first run takes a few minutes to build)
-docker compose up
-```
-
-Once it is up, set **Settings → talk_voicevox_url** in the dashboard to `http://voicevox:50021`, or add this line to `data/config.yaml`:
-
-```yaml
-talk_voicevox_url: http://voicevox:50021
-```
-
-It mounts the same `~/.local/share/shadow-clerk/` as a local install, so settings, transcripts, translations and summaries are shared.
-
-#### PulseAudio socket path
-
-`docker-compose.yml` uses `${UID}` (`1000` when unset). If your shell does not export `UID`, pass it explicitly:
+`docker-compose.yml` mounts the same folders and also starts a [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine),
+for when talk mode can run in the container (see above). It uses `UID` and `GID`, which most shells do not export, so
+put them in a `.env` file next to it once:
 
 ```bash
-UID=$(id -u) docker compose up
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
+printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
+docker compose up        # the first run takes a few minutes to build
 ```
-
-Or create a `.env` file so you don't have to every time:
-
-```
-UID=1001   # the output of id -u
-```
-
-#### With PipeWire
-
-shadow-clerk uses PipeWire's PulseAudio-compatible socket. Check its path, and if it differs, replace `volumes` and `PULSE_SERVER` in `docker-compose.yml`:
-
-```bash
-ls /run/user/$(id -u)/pulse/native   # if this file exists, PipeWire provides the PulseAudio-compatible socket
-```
-
-If the socket is there, the PulseAudio settings above work as they are.
 
 #### Faster transcription on a GPU (CUDA)
 
