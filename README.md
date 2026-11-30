@@ -172,6 +172,7 @@ Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sou
 | Transcription (default) | faster-whisper (included) | 3 | 4 | `default_model`, `default_language` |
 | [Transcription (Kotoba-Whisper)](#optional-asr-models) | Same (auto-downloaded on first use) | 5 | 3 | `japanese_asr_model: kotoba-whisper` |
 | [Transcription (ReazonSpeech)](#optional-asr-models) | `reazonspeech` extra | 5 | 4 | `japanese_asr_model: reazonspeech-k2` |
+| [Transcription (Parakeet-ja)](#optional-asr-models) | `reazonspeech` extra (for sherpa-onnx) | 5 | 5 | `japanese_asr_model: parakeet-ja` |
 | [Transcription (Moonshine Voice)](#optional-asr-models) | `moonshine` extra | 4 | 5 | `asr_engine: moonshine` |
 | Interim transcription | Same | 2 | 5 | `interim_transcription: true`, `interim_model` |
 | Translation (LibreTranslate) | LibreTranslate server | 2 | 4 | `translation_provider: libretranslate` |
@@ -265,6 +266,7 @@ The `japanese_asr_model` setting selects the ASR backend used when `language=ja`
 | `default` | Standard Whisper | — | Depends on model size | Depends on model size |
 | `kotoba-whisper` | [Kotoba-Whisper](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0) | Auto-downloaded on first use | High (rivals large-v3) | ~medium |
 | `reazonspeech-k2` | [ReazonSpeech k2](https://github.com/reazon-research/ReazonSpeech) | `reazonspeech` extra + `reazonspeech-k2-asr` (below) | High | Fast |
+| `parakeet-ja` | [Parakeet-ja dialogue](https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue) | `reazonspeech` extra (only sherpa-onnx is used) | High | Fast |
 
 **Kotoba-Whisper** retains the full large-v3 encoder (32 layers) while distilling the decoder down to just 2 layers. Since it has only 2 decoder layers, **beam=5 has almost no speed penalty**.
 
@@ -294,6 +296,15 @@ Check what you have with:
 uv run python -c "import sherpa_onnx, reazonspeech.k2.asr; print('ok')"
 ```
 
+**Parakeet-ja** is NVIDIA's Parakeet TDT 0.6B for Japanese, fine-tuned by DeNA for spoken
+dialogue so that it no longer writes words into pure noise and catches short backchannels.
+It runs on sherpa-onnx, which the `reazonspeech` extra installs (`reazonspeech-k2-asr` is not
+needed). The weights are published only as a `.nemo` file, so an int8 ONNX export
+(`ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8`, about 660 MB) is downloaded
+on first use. Like ReazonSpeech k2, the Whisper settings are not used.
+It is Japanese only: English speech comes out empty. The weights are under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (DeNA, NVIDIA).
+
 **Moonshine Voice**
 
 `asr_engine: moonshine` (and `interim_asr_engine` for interim transcription) switches
@@ -314,7 +325,8 @@ settings (`default_model`, `whisper_beam_size`, `whisper_compute_type`) are not 
 
 | Use case | Settings |
 |---|---|
-| **Japanese meetings on CPU (recommended)** | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
+| **Japanese meetings on CPU (recommended)** | `japanese_asr_model: parakeet-ja` |
+| Japanese meetings with some English, on CPU | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
 | Japanese-focused, accuracy priority (GPU) | `japanese_asr_model: kotoba-whisper`, `whisper_beam_size: 5` |
 | Japanese-focused, speed priority (CPU, no extras) | `japanese_asr_model: default`, `default_model: small`, `whisper_beam_size: 3` |
 | Non-Japanese languages, fewer hallucinations | `asr_engine: moonshine` (English models are MIT; others non-commercial) |
@@ -326,10 +338,17 @@ to `ja`, and it also transcribes English, which `ja` collapses into `はい`. Wh
 about 20× slower and Kotoba-Whisper about twice as slow again, without being more accurate. Moonshine's
 Japanese model is close in Japanese but loops on English speech.
 
+A second CPU (int8) measurement compared the Japanese models on 50 short utterances by one speaker,
+the same utterances with pink noise mixed in at 0 dB SNR, and 21 noise-only clips (hum, fan,
+clicks, white/pink/brown noise). Parakeet-ja had the lowest error rate (character error rate
+on readings: 1.0% clean, 2.7% at 0 dB, against 1.1% and 4.8% for ReazonSpeech k2 `ja`), wrote
+nothing for any of the noise-only clips (ReazonSpeech k2 wrote `うん` / `はい` / `あっ` for all 21),
+and took about 0.15 s per utterance with its 2 threads.
+
 The ASR keys, with their defaults:
 
 ```yaml
-japanese_asr_model: default   # default / kotoba-whisper / reazonspeech-k2
+japanese_asr_model: default   # default / kotoba-whisper / reazonspeech-k2 / parakeet-ja
 interim_japanese_asr_model: default  # Japanese ASR for interim transcription
 kotoba_whisper_model: kotoba-tech/kotoba-whisper-v2.0-faster
 reazonspeech_model: ja        # ja / ja-en (Japanese-English bilingual)
