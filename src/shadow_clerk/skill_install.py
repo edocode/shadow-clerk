@@ -232,7 +232,7 @@ def skill_status(remembered: list[str]) -> dict:
 def install_missing() -> list[str]:
     """起動時に、同梱 skill がまだ入っていない組み込みの配布先へ配る。配った配布先の名前を返す。
 
-    ボタンで配る作りだと、初回は Welcome の折りたたみに埋もれて気づかれず、「Claude と会議」が
+    ボタンで配る作りだと、初回は Welcome の折りたたみに埋もれて気づかれず、「Claude と会話」が
     skill 無しで失敗する。入れるのは state が missing（主の skill が無い）の配布先だけで、
     古い版は更新モーダルに任せる。親（~/.claude など）が無ければ CLI が入っていないので作らない。
     素性の分からない同名 skill があれば install() が拒否するので、ログに残して飛ばす

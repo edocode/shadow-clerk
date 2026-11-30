@@ -97,7 +97,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - **サーバー**: Python 標準ライブラリの `ThreadingHTTPServer` + SSE（Server-Sent Events）
 - **ポート**: 8765（`--dashboard-port` で変更可能）
 - **有効化**: デフォルトで有効（`--no-dashboard` で無効化）
-- **画面**: `/` が新しいダッシュボード（`_daemon_dashboard_next_html.py` / `_daemon_dashboard_next_css.py` / `_daemon_dashboard_next_js*.py`）、`/legacy` が以前のダッシュボード（`_daemon_dashboard_html.py` / `_daemon_dashboard_js_*.py`）。`/next`（刷新中の置き場所）は `/` への 302。以前のダッシュボードは新しい方に慣れてから別の計画で取り除く。新しい JS は `nx` 接頭辞の関数・変数で書き、設定・用語集・話者・声紋・コンソールの描画・ブラウザの読み上げ・Claude と会議のモーダルは以前の JS モジュールと HTML 断片をそのまま読み込んで流用する（以前のコアの関数は `_daemon_dashboard_next_js_shims.py` が `nx` 側に橋渡しする）。API は両方で共通。`tests/test_next_endpoint_coverage.py` が全 `/api/*` ルートが新しい画面から呼ばれるか、画面を持たないルート（スキル・拡張・clerk-util 用）の一覧にあることを確かめる。以前の画面にしか無いのは、AI アシスタントをプロンプトなしで起動する操作（以前のセッションを `/resume` するため）だけ
+- **画面**: `/` が新しいダッシュボード（`_daemon_dashboard_next_html.py` / `_daemon_dashboard_next_css.py` / `_daemon_dashboard_next_js*.py`）、`/legacy` が以前のダッシュボード（`_daemon_dashboard_html.py` / `_daemon_dashboard_js_*.py`）。`/next`（刷新中の置き場所）は `/` への 302。以前のダッシュボードは新しい方に慣れてから別の計画で取り除く。新しい JS は `nx` 接頭辞の関数・変数で書き、設定・用語集・話者・声紋・コンソールの描画・ブラウザの読み上げ・Claude と会話のモーダルは以前の JS モジュールと HTML 断片をそのまま読み込んで流用する（以前のコアの関数は `_daemon_dashboard_next_js_shims.py` が `nx` 側に橋渡しする）。API は両方で共通。`tests/test_next_endpoint_coverage.py` が全 `/api/*` ルートが新しい画面から呼ばれるか、画面を持たないルート（スキル・拡張・clerk-util 用）の一覧にあることを確かめる。以前の画面にしか無いのは、AI アシスタントをプロンプトなしで起動する操作（以前のセッションを `/resume` するため）だけ
 - **エンドポイント (GET)**:
   - `/` — ダッシュボード HTML（新）、`/legacy` — 以前のダッシュボード HTML、`/next` — `/` へリダイレクト
   - `/api/events` — SSE イベントストリーム（transcript/translation/log/recorder_status/level/session/command/response/config/interim/summary/gcal）
@@ -155,7 +155,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - **セッションのライフサイクル**: 1 セッションを使い回し、会議終了では止まらない（議事録作成にそのまま使える）。停止は「AI のアドバイス」タブの「止める」のみ
 - **エンドポイント**: `_daemon_dashboard_ops_console.py` が `/api/console`（GET）、`/api/console/start` / `/api/console/stop` / `/api/console/input` / `/api/console/resize`（POST）、および 会議アシスタントスキルの会議別起動ディレクトリ設定エンドポイントを提供する
 - **フロントエンド**: `_daemon_dashboard_js_console.py` が AI Console の描画・キー入力・起動ディレクトリ設定 UI を実装する（新しいダッシュボードも描画とキー入力を流用し、起動・停止・切り替えは `_daemon_dashboard_next_js_right.py` が持つ）
-- **役割ごとに1つ**: コンソールは役割（`ConsoleRole`: assistant / talk）ごとに1つ。`get_console(role)` で取り、`/api/console*` は `role` を受け付け（省略は assistant）、SSE のペイロードにも `role` を載せる。ダッシュボードの下部のドロワーは「AI アシスタントの画面」と「Claude と会議 の画面」の2タブ（端末は 1 つの描画を置き場所だけ移す）で、talk 側は talk mode の engine が `console` のときだけ使う
+- **役割ごとに1つ**: コンソールは役割（`ConsoleRole`: assistant / talk）ごとに1つ。`get_console(role)` で取り、`/api/console*` は `role` を受け付け（省略は assistant）、SSE のペイロードにも `role` を載せる。ダッシュボードの下部のドロワーは「AI アシスタントの画面」と「Claude と会話 の画面」の2タブ（端末は 1 つの描画を置き場所だけ移す）で、talk 側は talk mode の engine が `console` のときだけ使う
 - **既知の制約**: alt-screen は実装していないため、Console 内で `less` / `vim` を開くと表示が崩れる
 
 ### モジュール G: Claude talk mode（音声で Claude と議論する、`_daemon_talk.py`）

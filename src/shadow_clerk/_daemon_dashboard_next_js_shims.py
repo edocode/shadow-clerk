@@ -1,7 +1,7 @@
 """Shadow-clerk daemon: /next ダッシュボード JavaScript — shim（流用する現行モジュールが呼ぶ現行コアの名前を nx* へ橋渡しする）
 
 流用するのはコンソールの描画（_JS_TEMPLATE_CONSOLE_ROLE / _JS_TEMPLATE_CONSOLE）とブラウザの読み上げ（_JS_TEMPLATE_SPEECH）、
-話者の名前付けと覚えている声（_JS_TEMPLATE_SPEAKERS / _JS_TEMPLATE_VOICEPRINTS）、Claude と会議（_JS_TEMPLATE_TALK。現行コアから使うのは esc だけ。現行の talkActive は /next では nxState.status.talk から
+話者の名前付けと覚えている声（_JS_TEMPLATE_SPEAKERS / _JS_TEMPLATE_VOICEPRINTS）、Claude と会話（_JS_TEMPLATE_TALK。現行コアから使うのは esc だけ。現行の talkActive は /next では nxState.status.talk から
 _daemon_dashboard_next_js_talk.py が開く前に揃える）、ようこそ・スキル更新（_JS_TEMPLATE_MODALS）、設定（_JS_TEMPLATE_SETTINGS /
 _JS_TEMPLATE_DEVICES）、用語集・音声コマンド・使い方・今日の予定（_JS_TEMPLATE_GLOSSARY / _CUSTOM_CMDS / _HELP_GCAL）。
 現行の核（_daemon_dashboard_js_core.py）は読み込まないので、そこにある名前だけをここに置く。

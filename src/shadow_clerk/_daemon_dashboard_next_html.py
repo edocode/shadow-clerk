@@ -148,7 +148,7 @@ _NEXT_HTML_TEMPLATE = (
     "<div class=\"hint\">{{i18n:nx.spk_hint}}</div>"
     "<div class=\"row\"><button class=\"cta ghost\" id=\"nxSpkCancel\">{{i18n:nx.cancel}}</button>"
     "<button class=\"cta\" id=\"nxSpkOk\">{{i18n:nx.spk_ok}}</button></div></div></div>\n"
-    # Claude と会議。入力欄の id は現行と同じで、流用する _JS_TEMPLATE_TALK が読み書きする（#talkModal・#talkPresetModal は open で開く）
+    # Claude と会話。入力欄の id は現行と同じで、流用する _JS_TEMPLATE_TALK が読み書きする（#talkModal・#talkPresetModal は open で開く）
     "<div class=\"modal-bg\" id=\"talkModal\"><div class=\"modal wide\">"
     "<h3>{{i18n:nx.talk_title}}</h3><div class=\"step\">{{i18n:nx.talk_step_mode}}</div>"
     "<div class=\"inrow\"><select id=\"nxTalkModeSel\"></select>"

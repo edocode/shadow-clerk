@@ -28,7 +28,7 @@ from shadow_clerk._daemon_dashboard_next_js_view import _NEXT_JS_VIEW
 _NEXT_JS_MODULES = (_NEXT_JS_CORE + _NEXT_JS_LIST + _NEXT_JS_TRANSCRIPT + _NEXT_JS_EXTRACT + _NEXT_JS_RIGHT
                     + _NEXT_JS_VIEW + _NEXT_JS_START + _NEXT_JS_MTGCFG + _NEXT_JS_TALK + _NEXT_JS_SEARCH + _NEXT_JS_MORE
                     + _NEXT_JS_SPEAKERS)
-# 流用する現行モジュール（コンソールの描画・ブラウザの読み上げ・Claude と会議・ようこそ / スキル更新・設定・用語集・
+# 流用する現行モジュール（コンソールの描画・ブラウザの読み上げ・Claude と会話・ようこそ / スキル更新・設定・用語集・
 # 音声コマンド・使い方・今日の予定・話者の名前付けと覚えている声）。読み込み時に es などの shim を使うので shim の後ろ。
 # 用語集は読み込み時に設定の LANG_OPTS を使うので設定の後ろ（現行と同じ順）
 _NEXT_JS_REUSED = (_JS_TEMPLATE_CONSOLE_ROLE + _JS_TEMPLATE_CONSOLE + _JS_TEMPLATE_SPEECH + _JS_TEMPLATE_TALK

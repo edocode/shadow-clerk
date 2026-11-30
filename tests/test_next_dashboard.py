@@ -83,7 +83,7 @@ def test_next_js_identifiers_prefixed() -> None:
 
 
 def test_no_name_collision() -> None:
-    """shim 以外の nx* ・shim ・流用する現行モジュール（Claude と会議・設定・用語集などのモーダルを含む）のトップレベル名が重ならない。順は 新モジュール → shim → 流用 → 起動"""
+    """shim 以外の nx* ・shim ・流用する現行モジュール（Claude と会話・設定・用語集などのモーダルを含む）のトップレベル名が重ならない。順は 新モジュール → shim → 流用 → 起動"""
     mods, shims, reused = (set(_top_names(js)) for js in (_NEXT_JS_MODULES, _NEXT_JS_SHIMS, _NEXT_JS_REUSED))
     assert shims and reused
     assert {"togTalk", "startTalk", "talkPost", "openPersonas", "openVoice", "doSaveTalkPreset"} <= reused
@@ -201,10 +201,10 @@ out.said=said;
 /* 🔊 の言語: タグの無い ASCII の文は、いま聞き取っている言語（/api/status の language） */
 STATUS.language='fr';await nxFetchStatus();
 out.sayLang=sayLang('I see a cheap ship.',undefined);
-/* CON のあいだ、ドロワーの Claude と会議 のタブは端末を出せないと知らせる */
+/* CON のあいだ、ドロワーの Claude と会話 のタブは端末を出せないと知らせる */
 nxSetView('CON');
 out.talkNote=nxEl('nxDrawerNoteTalk').textContent;
-/* Claude と会議: 流用する現行の togTalk が /next の #talkModal を開く。ペルソナ編集・声の設定は現行のモーダルの断片 */
+/* Claude と会話: 流用する現行の togTalk が /next の #talkModal を開く。ペルソナ編集・声の設定は現行のモーダルの断片 */
 document.getElementById('talkModal').classList.remove('open');
 await nxOpenTalk();
 out.talkOpen=[document.getElementById('talkModal').classList.contains('open'),nxEl('nxTalkOk').disabled];

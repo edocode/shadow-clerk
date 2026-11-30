@@ -93,7 +93,7 @@ function nxOnConsoleSse(d){
   const s=nxState.status||{};
   if(d.auto||!!d.running!==!!s.console_running)nxFetchStatus();
 }
-/* 別のページ（現行 UI・音声コマンド）で見る会議が変わることもあるので、console と Claude と会議の項目だけ定期的に揃える */
+/* 別のページ（現行 UI・音声コマンド）で見る会議が変わることもあるので、console と Claude と会話の項目だけ定期的に揃える */
 async function nxPollConsole(){
   try{
     const d=await nxApi('/api/status'),s=nxState.status;
