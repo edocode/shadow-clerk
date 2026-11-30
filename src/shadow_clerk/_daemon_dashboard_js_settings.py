@@ -46,7 +46,7 @@ const CFG_FIELDS=[
   {key:'self_group',label:I18N['cfg.self_group'],type:'text',ph:I18N['cfg.self_group_ph']},
   {key:'self_name',label:I18N['cfg.self_name'],type:'text',ph:I18N['cfg.self_name_ph']},
   {key:'asr_engine',label:I18N['cfg.asr_engine'],type:'select',opts:['whisper','moonshine']},
-  {key:'japanese_asr_model',simple:1,label:I18N['cfg.japanese_asr_model'],type:'select',opts:['default','kotoba-whisper','reazonspeech-k2']},
+  {key:'japanese_asr_model',simple:1,label:I18N['cfg.japanese_asr_model'],type:'select',opts:['default','kotoba-whisper','reazonspeech-k2','parakeet-ja']},
   {key:'kana_hint',simple:1,label:I18N['cfg.kana_hint'],type:'bool'},
   {key:'english_asr_model',simple:1,label:I18N['cfg.english_asr_model'],type:'select',opts:['default','moonshine','small.en','medium.en','large-v3-turbo','distil-large-v3']},
   {key:'reazonspeech_model',simple:1,when:{k:'japanese_asr_model',v:'reazonspeech-k2'},label:I18N['cfg.reazonspeech_model'],type:'select',opts:['ja','ja-en']},
@@ -56,7 +56,7 @@ const CFG_FIELDS=[
   {key:'interim_transcription',label:I18N['cfg.interim_transcription'],type:'bool'},
   {key:'interim_model',when:{k:'interim_transcription'},label:I18N['cfg.interim_model'],type:'select',opts:['tiny','base','small','medium']},
   {key:'interim_asr_engine',when:{k:'interim_transcription'},label:I18N['cfg.interim_asr_engine'],type:'select',opts:['whisper','moonshine']},
-  {key:'interim_japanese_asr_model',when:{k:'interim_transcription'},label:I18N['cfg.interim_japanese_asr_model'],type:'select',opts:['default','kotoba-whisper','reazonspeech-k2']},
+  {key:'interim_japanese_asr_model',when:{k:'interim_transcription'},label:I18N['cfg.interim_japanese_asr_model'],type:'select',opts:['default','kotoba-whisper','reazonspeech-k2','parakeet-ja']},
   {key:'interim_translation',when:{k:'interim_transcription'},label:I18N['cfg.interim_translation'],type:'bool'},
   {key:'interim_translation_provider',when:{k:'interim_transcription'},label:I18N['cfg.interim_translation_provider'],type:'select',opts:['','api','libretranslate','claude'],
     warn:{when:'claude',msgKey:'cfg.interim_translation_provider_claude_warn'}},
@@ -377,9 +377,10 @@ async function renderCfgSkillRows(){
 }
 function updateCfgDisabled(){
   const ija=document.getElementById('cfg_interim_japanese_asr_model');
-  const iIsK2=ija&&ija.value==='reazonspeech-k2';
+  // interim_model は Whisper のサイズ。Whisper 以外の日本語 ASR では使わない
+  const iNoWhisper=ija&&['reazonspeech-k2','parakeet-ja'].includes(ija.value);
   const im=document.getElementById('cfg_interim_model');
-  if(im){im.disabled=iIsK2;im.style.opacity=iIsK2?'0.5':'1';}
+  if(im){im.disabled=iNoWhisper;im.style.opacity=iNoWhisper?'0.5':'1';}
 }
 /* --- 設定プリセット --- */
 let _cfgPresets=[];

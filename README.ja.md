@@ -53,6 +53,7 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 | 文字起こし (標準) | faster-whisper（パッケージに含む） | 3 | 4 | `default_model`, `default_language` |
 | [文字起こし (Kotoba-Whisper)](#オプション-asr-モデル) | 同上（初回に自動DL） | 5 | 3 | `japanese_asr_model: kotoba-whisper` |
 | [文字起こし (ReazonSpeech)](#オプション-asr-モデル) | `reazonspeech` extra | 5 | 4 | `japanese_asr_model: reazonspeech-k2` |
+| [文字起こし (Parakeet-ja)](#オプション-asr-モデル) | `reazonspeech` extra（sherpa-onnx のため） | 5 | 5 | `japanese_asr_model: parakeet-ja` |
 | [文字起こし (Moonshine Voice)](#オプション-asr-モデル) | `moonshine` extra | 4 | 5 | `asr_engine: moonshine` |
 | 中間文字起こし | 同上 | 2 | 5 | `interim_transcription: true`, `interim_model` |
 | 翻訳 (LibreTranslate) | LibreTranslate サーバー | 2 | 4 | `translation_provider: libretranslate` |
@@ -195,6 +196,7 @@ ReazonSpeech は消える——欲しい extra は毎回まとめて指定する
 | `default` | 標準 Whisper | — | モデルサイズに依存 | モデルサイズに依存 |
 | `kotoba-whisper` | [Kotoba-Whisper](https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0) | 初回に自動DL | 高い（large-v3 相当） | medium 程度 |
 | `reazonspeech-k2` | [ReazonSpeech k2](https://github.com/reazon-research/ReazonSpeech) | `reazonspeech` extra + `reazonspeech-k2-asr`（下記） | 高い | 速い |
+| `parakeet-ja` | [Parakeet-ja dialogue](https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue) | `reazonspeech` extra（使うのは sherpa-onnx だけ） | 高い | 速い |
 
 **Kotoba-Whisper** は large-v3 のエンコーダ全体（32層）を持ちつつ、デコーダを2層に蒸留したモデル。デコーダが2層しかないため、**beam=5 でも速度への影響がほとんどない**。
 
@@ -222,6 +224,14 @@ uv pip install "reazonspeech-k2-asr @ git+https://github.com/reazon-research/Rea
 uv run python -c "import sherpa_onnx, reazonspeech.k2.asr; print('ok')"
 ```
 
+**Parakeet-ja** は NVIDIA の日本語 Parakeet TDT 0.6B を、DeNA が音声対話向けに追加学習したもの。
+雑音だけの音声に文字を書かず、短い相づちも拾う。sherpa-onnx で推論するので `reazonspeech` extra
+があれば動く（`reazonspeech-k2-asr` は要らない）。重みは `.nemo` でしか公開されていないため、
+int8 ONNX に変換したもの（`ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8`、約 660MB）
+を初回に自動ダウンロードする。ReazonSpeech k2 と同じく Whisper 用の設定は使われない。
+日本語専用で、英語の発話は空になる。重みのライセンスは
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（DeNA、NVIDIA）。
+
 **Moonshine Voice**
 
 `asr_engine: moonshine`（中間文字起こしは `interim_asr_engine`）で、
@@ -242,7 +252,8 @@ Moonshine の context（用語バイアス）として渡す。Whisper 用の設
 
 | ユースケース | 設定 |
 |---|---|
-| **日本語の会議・CPU（おすすめ）** | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
+| **日本語の会議・CPU（おすすめ）** | `japanese_asr_model: parakeet-ja` |
+| 英語も混ざる日本語の会議・CPU | `japanese_asr_model: reazonspeech-k2`, `reazonspeech_model: ja-en`, `reazonspeech_precision: int8` |
 | 日本語メイン・精度重視 (GPU) | `japanese_asr_model: kotoba-whisper`, `whisper_beam_size: 5` |
 | 日本語メイン・速度重視 (CPU、extra なし) | `japanese_asr_model: default`, `default_model: small`, `whisper_beam_size: 3` |
 | 日本語以外・幻聴を減らしたい | `asr_engine: moonshine`（英語モデルは MIT、他は非商用） |
@@ -254,10 +265,16 @@ ReazonSpeech k2 `ja-en` が最速（1発話あたり約0.2秒）で、日本語�
 さらにその約2倍遅く、精度も上回らなかった。Moonshine の日本語モデルは日本語では近いが、英語を聞くと
 同じ語句を繰り返す。
 
+もう一つ、CPU（int8）で日本語モデルを比べた結果: 一人の話者の短い発話 50 本、それにピンクノイズを
+SNR 0dB で重ねたもの、雑音だけの音声 21 本（ハム・換気扇・打鍵音・白色/ピンク/ブラウン雑音）で測った。
+Parakeet-ja が最も誤りが少なく（読みの文字誤り率: 静かな音声 1.0%、0dB 2.7%。ReazonSpeech k2 `ja`
+は 1.1% と 4.8%）、雑音だけの音声には 1 本も文字を書かなかった（ReazonSpeech k2 は 21 本すべてで
+「うん」「はい」「あっ」を出した）。速度は 2 スレッドで 1 発話あたり約 0.15 秒。
+
 ASR のキーとデフォルト値:
 
 ```yaml
-japanese_asr_model: default   # default / kotoba-whisper / reazonspeech-k2
+japanese_asr_model: default   # default / kotoba-whisper / reazonspeech-k2 / parakeet-ja
 interim_japanese_asr_model: default  # 中間文字起こし用の日本語 ASR モデル
 kotoba_whisper_model: kotoba-tech/kotoba-whisper-v2.0-faster
 reazonspeech_model: ja        # ja / ja-en (日英バイリンガル)

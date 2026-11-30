@@ -203,7 +203,7 @@ DEFAULT_CONFIG = {
     "summary_hiragana_step": True,
     "summary_length": "half",
     "translation_hiragana_step": True,
-    "japanese_asr_model": "default",
+    "japanese_asr_model": "default",  # default / kotoba-whisper / reazonspeech-k2 / parakeet-ja
     "kotoba_whisper_model": "kotoba-tech/kotoba-whisper-v2.0-faster",
     "english_asr_model": "default",
     "interim_japanese_asr_model": "default",

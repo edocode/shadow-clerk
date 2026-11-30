@@ -58,28 +58,71 @@ class GlossaryReplacer:
 # 本家 reazon-research/reazonspeech-k2-v2-ja-en は非公開になり、reazonspeech ライブラリの
 # load_model(language="ja-en") は 401 で落ちる。sherpa-onnx 作者による転載から読む
 K2_JA_EN_REPO = "csukuangfj/reazonspeech-k2-v2-ja-en"
+# DeNA の parakeet-tdt_ctc-0.6b-ja-dialogue (CC BY 4.0) は .nemo でしか配られていないので、
+# sherpa-onnx 用に int8 ONNX へ変換したものを置いている。sherpa-onnx 公式の転載ができたら差し替える
+PARAKEET_JA_REPO = "ktat/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-dialogue-int8"
+# 1 スレッドでも k2 並みに速い (RTF 0.09)。2 で 0.05、4 にしても 0.04 までしか縮まない
+PARAKEET_JA_THREADS = 2
+
+
+def _hf_fetch(repo: str, name: str) -> str:
+    """キャッシュにあればネットに出ずに返す"""
+    import huggingface_hub as hf
+    from huggingface_hub.utils import LocalEntryNotFoundError
+    try:
+        return hf.hf_hub_download(repo, name, local_files_only=True)
+    except LocalEntryNotFoundError:
+        return hf.hf_hub_download(repo, name)
+
+
+def _prepare_sherpa_onnx() -> None:
+    """sherpa-onnx 同梱の onnxruntime を読めるようにしてから import する"""
+    import sherpa_onnx as _so
+    _so_lib = os.path.join(os.path.dirname(_so.__file__), "lib")
+    if not os.path.isdir(_so_lib) and getattr(sys, "frozen", False):
+        # 凍結した実行ファイルでは __file__ が書庫の中を指すことがあり、
+        # その隣に lib は無い。PyInstaller が展開した先を見る
+        _so_lib = os.path.join(getattr(sys, "_MEIPASS", ""), "sherpa_onnx", "lib")
+    import ctypes
+    if sys.platform == "win32":
+        # Windows: DLL 検索ディレクトリを追加し、onnxruntime.dll を明示ロード
+        try:
+            os.add_dll_directory(_so_lib)
+        except (OSError, AttributeError):
+            pass
+        ctypes.cdll.LoadLibrary(os.path.join(_so_lib, "onnxruntime.dll"))
+    else:
+        # Linux/macOS: LD_LIBRARY_PATH 経由で参照
+        _ld = os.environ.get("LD_LIBRARY_PATH", "")
+        if _so_lib not in _ld:
+            os.environ["LD_LIBRARY_PATH"] = f"{_so_lib}:{_ld}" if _ld else _so_lib
+            _ort = "libonnxruntime.dylib" if sys.platform == "darwin" else "libonnxruntime.so"
+            ctypes.cdll.LoadLibrary(os.path.join(_so_lib, _ort))
 
 
 def _load_k2_ja_en(device: str, precision: str) -> Any:
     """reazonspeech.k2.asr.load_model と同じ構成で日英モデルを読む（transcribe はライブラリのものが使える）"""
-    import huggingface_hub as hf
     import sherpa_onnx
-    from huggingface_hub.utils import LocalEntryNotFoundError
     enc, dec = {"fp32": ("", ""), "int8": (".int8", ".int8"), "int8-fp32": (".int8", "")}[precision]
-
-    def fetch(name: str) -> str:
-        try:
-            return hf.hf_hub_download(K2_JA_EN_REPO, name, local_files_only=True)
-        except LocalEntryNotFoundError:
-            return hf.hf_hub_download(K2_JA_EN_REPO, name)
-
     return sherpa_onnx.OfflineRecognizer.from_transducer(
-        tokens=fetch("tokens.txt"),
-        encoder=fetch(f"encoder-epoch-35-avg-1{enc}.onnx"),
-        decoder=fetch(f"decoder-epoch-35-avg-1{dec}.onnx"),
-        joiner=fetch(f"joiner-epoch-35-avg-1{enc}.onnx"),
+        tokens=_hf_fetch(K2_JA_EN_REPO, "tokens.txt"),
+        encoder=_hf_fetch(K2_JA_EN_REPO, f"encoder-epoch-35-avg-1{enc}.onnx"),
+        decoder=_hf_fetch(K2_JA_EN_REPO, f"decoder-epoch-35-avg-1{dec}.onnx"),
+        joiner=_hf_fetch(K2_JA_EN_REPO, f"joiner-epoch-35-avg-1{enc}.onnx"),
         num_threads=1, sample_rate=SAMPLE_RATE, feature_dim=80,
         decoding_method="greedy_search", provider=device,
+    )
+
+
+def _load_parakeet_ja(device: str) -> Any:
+    import sherpa_onnx
+    return sherpa_onnx.OfflineRecognizer.from_transducer(
+        tokens=_hf_fetch(PARAKEET_JA_REPO, "tokens.txt"),
+        encoder=_hf_fetch(PARAKEET_JA_REPO, "encoder.int8.onnx"),
+        decoder=_hf_fetch(PARAKEET_JA_REPO, "decoder.int8.onnx"),
+        joiner=_hf_fetch(PARAKEET_JA_REPO, "joiner.int8.onnx"),
+        num_threads=PARAKEET_JA_THREADS, sample_rate=SAMPLE_RATE,
+        model_type="nemo_transducer", decoding_method="greedy_search", provider=device,
     )
 
 
@@ -92,7 +135,7 @@ def _moonshine_languages() -> list[str]:
 
 
 class Transcriber:
-    """faster-whisper / ReazonSpeech K2 / Moonshine による文字起こし"""
+    """faster-whisper / ReazonSpeech K2 / Parakeet-ja / Moonshine による文字起こし"""
 
     def __init__(self, model_size: str = "small", language: str | None = None,
                  initial_prompt: str | None = None,
@@ -109,7 +152,7 @@ class Transcriber:
         self.device = device
         self.model: Any = None
         self._loaded_model_id: str | None = None
-        self._backend: str = "whisper"  # "whisper" / "reazonspeech-k2" / "moonshine"
+        self._backend: str = "whisper"  # "whisper" / "reazonspeech-k2" / "parakeet-ja" / "moonshine"
         self._ja_asr_config_key = ja_asr_config_key
         self._engine_config_key = engine_config_key
         self._label = label
@@ -127,6 +170,8 @@ class Transcriber:
                         "kotoba-tech/kotoba-whisper-v2.0-faster"))
             elif ja_asr == "reazonspeech-k2":
                 return ("reazonspeech-k2", f"reazonspeech-k2-{config.get('reazonspeech_model') or 'ja'}")
+            elif ja_asr == "parakeet-ja":
+                return ("parakeet-ja", "parakeet-ja")
         if self.language == "en":
             en_asr = config.get("english_asr_model", "default")
             if en_asr == "moonshine":
@@ -153,35 +198,14 @@ class Transcriber:
         backend, model_id = self._resolve_model_id()
         if self.model is not None and self._loaded_model_id == model_id and self._backend == backend:
             return
-        if backend == "reazonspeech-k2":
+        if backend in ("reazonspeech-k2", "parakeet-ja"):
             try:
-                # sherpa-onnx-core の動的ライブラリ参照パスを追加
-                import sherpa_onnx as _so
-                _so_lib = os.path.join(os.path.dirname(_so.__file__), "lib")
-                if not os.path.isdir(_so_lib) and getattr(sys, "frozen", False):
-                    # 凍結した実行ファイルでは __file__ が書庫の中を指すことがあり、
-                    # その隣に lib は無い。PyInstaller が展開した先を見る
-                    _so_lib = os.path.join(getattr(sys, "_MEIPASS", ""),
-                                           "sherpa_onnx", "lib")
-                import ctypes
-                if sys.platform == "win32":
-                    # Windows: DLL 検索ディレクトリを追加し、onnxruntime.dll を明示ロード
-                    try:
-                        os.add_dll_directory(_so_lib)
-                    except (OSError, AttributeError):
-                        pass
-                    ctypes.cdll.LoadLibrary(os.path.join(_so_lib, "onnxruntime.dll"))
-                else:
-                    # Linux/macOS: LD_LIBRARY_PATH 経由で参照
-                    _ld = os.environ.get("LD_LIBRARY_PATH", "")
-                    if _so_lib not in _ld:
-                        os.environ["LD_LIBRARY_PATH"] = f"{_so_lib}:{_ld}" if _ld else _so_lib
-                        _ort = "libonnxruntime.dylib" if sys.platform == "darwin" else "libonnxruntime.so"
-                        ctypes.cdll.LoadLibrary(os.path.join(_so_lib, _ort))
-                from reazonspeech.k2.asr import load_model as k2_load_model
+                _prepare_sherpa_onnx()
+                if backend == "reazonspeech-k2":
+                    from reazonspeech.k2.asr import load_model as k2_load_model
             except (ImportError, OSError) as e:
-                logger.warning("reazonspeech-k2 の読み込みに失敗: %s — "
-                               "Whisper にフォールバックします。", e)
+                logger.warning("%s の読み込みに失敗: %s — "
+                               "Whisper にフォールバックします。", backend, e)
                 backend, model_id = "whisper", self.model_size
         if backend == "reazonspeech-k2":
             # ReazonSpeech k2 は ONNX 量子化バリアント(fp32/int8/int8-fp32)で
@@ -195,6 +219,11 @@ class Transcriber:
             else:
                 self.model = k2_load_model(device=self.device, precision=precision)
             self._backend = "reazonspeech-k2"
+        elif backend == "parakeet-ja":
+            logger.info("[%s] Parakeet-ja モデル読み込み中: %s (device=%s) ...",
+                        self._label, PARAKEET_JA_REPO, self.device)
+            self.model = _load_parakeet_ja(self.device)
+            self._backend = "parakeet-ja"
         elif backend == "moonshine":
             from moonshine_voice import Transcriber as MoonshineTranscriber, MoonshineError, get_model_for_language
             logger.info("[%s] Moonshine モデル読み込み中: %s ...", self._label, model_id)
@@ -252,6 +281,8 @@ class Transcriber:
             assert self.model is not None
             if self._backend == "reazonspeech-k2":
                 return self._transcribe_k2(audio)
+            if self._backend == "parakeet-ja":
+                return self._transcribe_sherpa(audio)
             if self._backend == "moonshine":
                 return self._transcribe_moonshine(audio)
             return self._transcribe_whisper(audio)
@@ -299,6 +330,13 @@ class Transcriber:
         text = ret.text.strip() if ret.text else ""
         # 日英モデルは英語を全部大文字で出す
         return text.lower() if (self._loaded_model_id or "").endswith("-ja-en") else text
+
+    def _transcribe_sherpa(self, audio: np.ndarray) -> str:
+        """sherpa-onnx の OfflineRecognizer による文字起こし"""
+        stream = self.model.create_stream()
+        stream.accept_waveform(SAMPLE_RATE, audio.astype(np.float32) / 32768.0)
+        self.model.decode_stream(stream)
+        return stream.result.text.strip()
 
     def _transcribe_moonshine(self, audio: np.ndarray) -> str:
         """Moonshine バックエンドによる文字起こし。自前で発話を区切った行が複数返る"""
