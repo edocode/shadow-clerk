@@ -40,130 +40,11 @@ Available on PyPI: <https://pypi.org/project/shadow-clerk/>
 
 ## Platform support
 
-| OS | Status | Notes |
-|----|--------|-------|
-| Linux (PipeWire/PulseAudio) | Supported | Primary development target |
-| Windows 10/11 | Supported | Monitor capture via WASAPI loopback (default playback device) |
-| macOS | Supported | Monitor capture through a virtual audio driver (BlackHole) — see [macOS-specific notes](#macos-specific-notes) |
-
-### Windows-specific notes
-
-For a step-by-step walkthrough, including the optional VB-CABLE setup to let Claude join a meeting, see [docs/windows-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md).
-
-#### Prerequisites (PowerShell, uv, Git)
-
-A fresh Windows install has neither `uv` nor `git`. Run every command below in **PowerShell**:
-
-- **Open PowerShell**: press the Windows key, type `powershell`, and choose **Windows PowerShell** (or right-click the Start button → **Terminal**). No administrator rights are needed.
-- **Install uv** (pick one):
-  ```powershell
-  winget install --id=astral-sh.uv -e
-  # or the official installer:
-  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-  ```
-- **Install Git** (needed for the ReazonSpeech k2 package, which is fetched from a Git repository):
-  ```powershell
-  winget install --id Git.Git -e
-  ```
-- **Close and reopen PowerShell** so the new `PATH` takes effect, then check with `uv --version` and `git --version`.
-
-If `winget` is not found, install **App Installer** from the Microsoft Store, or download uv from <https://docs.astral.sh/uv/getting-started/installation/> and Git from <https://git-scm.com/download/win>.
-
-#### Install
-
-Recommended install (explicit Windows deps):
-
-```powershell
-uv python install 3.13
-uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
-# Add the tool directory (%USERPROFILE%\.local\bin) to PATH, then reopen PowerShell:
-uv tool update-shell
-```
-
-Why explicit `--python` and `--with`:
-
-- **`--python 3.13` (uv-managed Python)**: Microsoft Store Python runs in an AppContainer sandbox that redirects `%APPDATA%\shadow-clerk` to `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\`. The package id changes when the Python minor version is upgraded, silently moving the data directory and orphaning existing transcripts/config. uv-managed Python avoids the sandbox. Daemon startup also logs a WARNING when Store Python is detected.
-- **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
-- **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
-
-Other notes:
-
-- **Microphone permission**: Allow mic access for the terminal you launch from (Windows Settings → Privacy → Microphone).
-- **Monitor capture**: Uses WASAPI loopback on the system default playback device. Switching the default device in Windows sound settings switches what gets captured.
-- **Data directory**: `%APPDATA%\shadow-clerk` (the `~/.local/share/shadow-clerk` paths in the rest of this README map to that on Windows). Override with `SHADOW_CLERK_DATA_DIR` if needed.
-- **Remote Desktop (RDP)**: When running inside an RDP session, the host's "Remote Audio" virtual device is auto-skipped (it would either segfault or capture nothing useful). The daemon falls back to a non-RDP loopback device if available; otherwise monitor capture is disabled and only the mic is recorded.
-- **`voice_command_key`**: The default `f23` is a Linux/xremap convention. On Windows set it to `null` (disable PTT) or to one of `menu`/`ctrl_r`/`ctrl_l`/`alt_r`/`alt_l`/`shift_r`/`shift_l` in `config.yaml`.
-- **Stopping the daemon**: `clerk-util stop` works (Windows path uses `taskkill`). `clerk-util start` runs the daemon in the foreground with Ctrl+C handling, mirroring Linux. `clerk-daemon --daemon` detaches instead: there is no `fork()`, so it relaunches itself with `DETACHED_PROCESS` and the parent exits.
-- **AI Console**: uses ConPTY through [pywinpty](https://github.com/andfoy/pywinpty), declared as a Windows-only dependency. Without it the daemon still runs; only the console reports the missing package and refuses to start.
-- **Talk with Claude**: sending Claude's voice into a meeting app goes through a virtual audio cable such as VB-CABLE. See [Talk with Claude](#talk-with-claude).
-- **Standalone binary**: `clerk-daemon.exe` and `clerk-util.exe` can be built with PyInstaller. See [Building standalone binaries](#building-standalone-binaries).
-
-#### Desktop shortcuts
-
-To start and stop the daemon without typing commands, create shortcuts once. Run this in PowerShell after installing:
-
-```powershell
-$exe = Join-Path (uv tool dir --bin) "clerk-util.exe"
-$shell = New-Object -ComObject WScript.Shell
-foreach ($s in @(@("Shadow Clerk", "start -d"), @("Shadow Clerk (stop)", "stop"))) {
-    $lnk = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\$($s[0]).lnk")
-    $lnk.TargetPath = $exe
-    $lnk.Arguments = $s[1]
-    $lnk.WindowStyle = 7  # minimized
-    $lnk.Save()
-}
-```
-
-**Shadow Clerk** starts the daemon in the background; open the dashboard at <http://localhost:8765>. **Shadow Clerk (stop)** stops it.
-
-To create one by hand instead: right-click the desktop → **New** → **Shortcut**, enter `%USERPROFILE%\.local\bin\clerk-util.exe start -d` (`uv tool dir --bin` prints the folder if it differs), and name it.
-
-To start the daemon when you sign in, copy the **Shadow Clerk** shortcut into the Startup folder (press Win+R and enter `shell:startup` to open it).
-
-### macOS-specific notes
-
-macOS cannot record what other apps play, so the monitor (the other participants' voices) is captured through a virtual audio driver. [BlackHole](https://github.com/ExistentialAudio/BlackHole) is detected automatically; any other driver works if you set `monitor_device` to its name.
-
-For a step-by-step walkthrough with screenshots, including earphones and troubleshooting, see [docs/macos-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md).
-
-#### Prerequisites
-
-```bash
-xcode-select --install                                # git
-curl -LsSf https://astral.sh/uv/install.sh | sh       # uv
-uv python install 3.13                                # the bundled Python 3.9 is too old
-brew install blackhole-2ch                            # or the installer from the BlackHole site
-```
-
-- **uv**: the installer adds `~/.local/bin` to `PATH` in your shell profile. Open a new terminal window before running `uv` (or run `source ~/.zprofile`).
-- **Homebrew** (for `brew install`): install it from <https://brew.sh>:
-  ```bash
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  ```
-  It asks for your login password. Then run the two commands it prints under **Next steps** to add `brew` to `PATH`.
-
-If BlackHole does not show up in `clerk-daemon --list-devices`, restart Core Audio with `sudo killall coreaudiod` (or reboot).
-
-#### Route system audio into BlackHole
-
-1. Open **Audio MIDI Setup** (a separate app in **Applications → Utilities**, not a pane of System Settings), click **+** → **Create Multi-Output Device**
-2. Tick your speakers/headphones and **BlackHole 2ch**. Make the speakers/headphones the primary device and enable **Drift Correction** on BlackHole
-3. Right-click the new device → **Use This Device For Sound Output**
-4. Keep **System Settings → Sound → Input** on your real microphone. The microphone follows the OS default input; shadow-clerk logs a warning if that is BlackHole
-
-The volume keys do not work while a Multi-Output Device is the output; set the volume per device in Audio MIDI Setup.
-
-#### Install
-
-Use step 2 of [Setup](#setup) as on Linux (no system package is needed: the `sounddevice` wheel ships PortAudio). Whisper runs on the CPU.
-
-#### Notes
-
-- **Permissions** (System Settings → Privacy & Security): **Microphone** for the terminal you launch from; **Accessibility** and **Input Monitoring** for Push-to-Talk; **Screen Recording** for the extension's whole-screen screenshots.
-- **`voice_command_key`**: Mac keyboards have no `f23` or Menu key. Set it to `alt_r` (right Option), another modifier, `f13`–`f20`, or `null`.
-- **Data directory**: `~/.local/share/shadow-clerk`, the same as Linux.
-- **Talk with Claude**: sending Claude's voice into a meeting app uses a virtual audio device (BlackHole) instead of PipeWire. See [Talk with Claude](#talk-with-claude).
-- **Docker**: not supported (the image expects a Linux PulseAudio socket).
+| OS | Status | Notes | Setup guide |
+|----|--------|-------|-------------|
+| Linux (PipeWire/PulseAudio) | Supported | Primary development target | [Linux setup](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md) |
+| Windows 10/11 | Supported | Monitor capture via WASAPI loopback (default playback device) | [Windows setup](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md) |
+| macOS | Supported | Monitor capture through a virtual audio driver (BlackHole) | [macOS setup](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md) |
 
 ## Features and requirements
 
@@ -196,13 +77,15 @@ See the [Feature Tour](https://github.com/edocode/shadow-clerk/blob/main/docs/fe
 
 ## Setup
 
-### 1. System packages (Linux only)
+Each OS has a setup guide for its own parts. The steps below link to the right section of it.
 
-```bash
-sudo apt install libportaudio2 portaudio19-dev
-```
+### 1. Before you install
 
-On Windows no system package is needed — the `sounddevice` wheel ships PortAudio. Use the install command in [Windows-specific notes](#windows-specific-notes) instead of step 2.
+Install the prerequisites for your OS (uv, and PortAudio on Linux; BlackHole and a Multi-Output Device on macOS):
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#1-before-you-install)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#1-before-you-install)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#1-before-you-install)
 
 ### 2. Install
 
@@ -233,6 +116,19 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
 
 Alternative: `pipx install shadow-clerk` (or `pip install shadow-clerk` inside a venv) also works.
 
+**Windows.** Use this command instead (in PowerShell):
+
+```powershell
+uv python install 3.13
+uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
+# Add the tool directory (%USERPROFILE%\.local\bin) to PATH, then reopen PowerShell:
+uv tool update-shell
+```
+
+- **`--python 3.13` (uv-managed Python)**: Microsoft Store Python runs in an AppContainer sandbox that redirects `%APPDATA%\shadow-clerk` to `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\`. The package id changes when the Python minor version is upgraded, silently moving the data directory and orphaning existing transcripts/config. uv-managed Python avoids the sandbox. Daemon startup also logs a WARNING when Store Python is detected.
+- **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
+- **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
+
 ### 2a. For development
 
 ```bash
@@ -250,11 +146,28 @@ again — name every extra you want in the same command.
 For the same reason, anything installed with `uv pip install` is undeclared and
 is removed by the next `uv sync`, so run it last.
 
-This is all you need for transcription. For translation and minutes, pick a provider in
-[Translation & Summary Providers](#translation--summary-providers). The optional features below
-each need their extra from the table above.
+### 3. After installing
 
-### Optional: ASR models
+Check the devices and set the OS-specific settings (permissions, Push-to-Talk key, shortcuts):
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#2-after-installing)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#2-after-installing)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#2-after-installing)
+
+This is all you need for transcription. For translation and minutes, pick a provider in
+[Translation & Summary Providers](#translation--summary-providers).
+
+### 4. Optional features
+
+Some features need OS-specific settings, such as letting Claude join a meeting from [Talk with Claude](#talk-with-claude):
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#3-feature-specific-settings)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#3-feature-specific-settings)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#3-feature-specific-settings)
+
+The optional features below each need their extra from the table in step 2.
+
+#### Optional: ASR models
 
 Whisper (faster-whisper) is used by default and needs no extra.
 
@@ -363,7 +276,7 @@ used: it only matters across 30-second windows inside one call, and every segmen
 transcribed on its own, so it changed nothing on short segments and caused a repetition
 loop on a long mixed-language one.
 
-### Optional: Mishearing hints
+#### Optional: Mishearing hints
 
 Japanese only. A second model (a hiragana wav2vec2 CTC model, 1.2GB, downloaded on first
 use) listens to the same audio and writes down what it hears in kana. Where that disagrees with
@@ -381,7 +294,7 @@ hints before sending text to the translator. No audio is stored.
 Needs the `kana-hint` extra (transformers, torch, SudachiPy + SudachiDict). Enable "Mishearing hints" in the settings (`kana_hint: true`). It does nothing when the
 transcription language is not `ja`. On CPU it adds about 0.2–0.5 s per line.
 
-### Optional: Spell check (pre-translation correction)
+#### Optional: Spell check (pre-translation correction)
 
 Requires the `spell-check` extra (installs `transformers`, `torch`, `sentencepiece`).
 
@@ -393,7 +306,7 @@ spell_check_model: mbyhphat/t5-japanese-typo-correction  # default
 
 The spell check model is auto-downloaded on first use. It corrects Japanese speech recognition typos before sending text to LibreTranslate.
 
-### Optional: Speaker diarization
+#### Optional: Speaker diarization
 
 Tells the remote participants apart in the transcript. Requires the `diarization` extra (installs `onnxruntime` and `kaldi-native-fbank`).
 
@@ -410,7 +323,7 @@ The wespeaker ResNet34 ONNX model is downloaded on first use into `wespeaker_cac
 - `diarization_threshold`: lower values avoid splitting one person into several labels but merge different people more often. Real meetings often need about 0.50–0.65.
 - Labels are unique per transcript file: when the output file changes, the in-meeting clusters are discarded and numbering continues from the file's highest existing label.
 
-#### Naming speakers and voiceprints
+##### Naming speakers and voiceprints
 
 ```yaml
 # config.yaml (or the dashboard settings modal)
@@ -450,7 +363,7 @@ voiceprint_outlier_ratio: 0.03      # ... and its largest share of the person's 
 - A file whose translation is running (one-shot or the continuous loop) cannot be named until it finishes; provisional names wait for it (up to 2 minutes) when the meeting ends.
 - Merging lines into an existing meeting can mix two different speakers under the same label; name such a file carefully (or extract into a new meeting instead).
 
-#### Identifying speakers during the meeting
+##### Identifying speakers during the meeting
 
 ```yaml
 # config.yaml (or the dashboard settings modal)
@@ -480,7 +393,7 @@ voiceprint_min_utterances: 2           # a label needs this many utterances befo
 
 **Privacy:** voiceprints are biometric data. They stay inside the data directory unless you export them, and are never passed to an LLM. Audio is not stored. Deleting a person from the dashboard removes their stored voiceprints and every embedding named after them in the per-meeting `*.voices.jsonl` files; deleting `voiceprints.json` and all `*.voices.jsonl` files erases everything. `*.naming.jsonl` holds only labels, names and timestamps, no voice data.
 
-### Optional: Google Calendar integration
+#### Optional: Google Calendar integration
 
 Automatically starts and ends meeting sessions based on your Google Calendar schedule. Requires the `gcal` extra. Authenticate and configure:
 
@@ -506,7 +419,7 @@ gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
 
 See [docs/google-calendar-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
 
-### Optional: Pronunciation feedback
+#### Optional: Pronunciation feedback
 
 Phoneme-level pronunciation feedback for `clerk-practice` (English and Japanese).
 Japanese is compared in kana (mora) units, so it catches missing or extra
@@ -663,7 +576,7 @@ Hold down the push-to-talk key while speaking a command — no wake word needed:
 [Hold PTT key] "start meeting"     → Meeting session starts
 ```
 
-The key is `voice_command_key` in `config.yaml`. The default `f23` suits a keyboard remapper (e.g. xremap mapping the Menu key to F23); other values are `menu` (the Menu key next to Right Alt), `ctrl_r`, `ctrl_l`, `alt_r`, `alt_l`, `shift_r`, `shift_l`. Set to `null` to disable. On Windows, see [Windows-specific notes](#windows-specific-notes).
+The key is `voice_command_key` in `config.yaml`. The default `f23` suits a keyboard remapper (e.g. xremap mapping the Menu key to F23); other values are `menu` (the Menu key next to Right Alt), `ctrl_r`, `ctrl_l`, `alt_r`, `alt_l`, `shift_r`, `shift_l`. Set to `null` to disable. For Windows and macOS keyboards, see step 2 of the [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#2-after-installing) and [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#2-after-installing) setup guides; on Linux, Push-to-Talk needs the `input` group ([Linux setup](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#2-after-installing)).
 
 #### Prefix mode (fallback)
 
@@ -858,30 +771,15 @@ The `clerk-talk` skill pre-approves only its own `curl` calls to `http://localho
 Claude Code still asks, allow them once, or add the same rules to your Claude Code settings.
 Screen captures taken with the [browser extension](#browser-screenshots) during talk mode are looked at by a background subagent, so Claude can follow "this box here".
 
-**Sending Claude's voice to a meeting (Linux, PipeWire).** In the start dialog, pick the meeting app under
-**Send Claude's voice to**. shadow-clerk plays the speech through a named PipeWire stream and links it into that
-app's microphone input with `pw-link`, so the other participants hear Claude mixed with your microphone, and you
-still hear it in your headset. If the app reopens its microphone, the link is restored automatically. Muting
-yourself in the meeting app mutes Claude too, because the voice goes into the same input. Needs `pw-dump`,
-`pw-link` and `pw-cat`. With a route set, speech plays to PipeWire's default output and `talk_output_devices` is
-not used.
+**Sending Claude's voice to a meeting.** In the start dialog, pick where to send it under **Send Claude's
+voice to**, so the other participants hear Claude mixed with your microphone while you still hear it in your headset.
+Muting yourself in the meeting app mutes Claude too, because the voice goes into the same input. What is listed and
+what to set up depends on the OS:
 
-**Sending Claude's voice to a meeting (macOS).** macOS cannot link into another app's recording stream, so the
-choices are output devices instead. Make a second virtual device (such as BlackHole 16ch) the meeting app's
-microphone, play your microphone into it with a free app such as LadioCast, and pick that device under **Send
-Claude's voice to**. Core Audio adds up what several apps play to one device, so the other participants hear both.
-Claude's voice also plays to `talk_output_devices` (empty = the system output) so you hear it. Step by step:
-[macOS setup, step 6](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#step-6-optional-let-claude-join-the-meeting).
-
-**Sending Claude's voice to a meeting (Windows).** Windows works the same way, with the free
-[VB-CABLE](https://vb-audio.com/Cable/) as the virtual device: play Claude's voice to **CABLE Input**, set the
-meeting app's microphone to **CABLE Output**, and turn on **Listen to this device** on your own microphone
-(playing through **CABLE Input**) so both reach it. Windows adds up everything played to one device, so your voice
-and Claude's both reach the meeting; "Listen to this device" adds a little delay to your own voice. Step by step:
-[Windows setup, optional section](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#optional-let-claude-join-the-meeting).
-
-Keep your headset (not CABLE Input) as the default playback device: monitor capture records the default device, and
-Claude's voice plays there too (or to `talk_output_devices`) so you hear it. On other platforms the option is disabled.
+- **Linux**: the meeting apps recording audio right now; Claude's voice is linked into the app's microphone input
+  with PipeWire. [Linux setup](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#let-claude-join-the-meeting)
+- **Windows**: output devices; pick VB-CABLE's **CABLE Input**. [Windows setup](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#let-claude-join-the-meeting)
+- **macOS**: output devices; pick **BlackHole 16ch**. [macOS setup](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#let-claude-join-the-meeting)
 
 While a meeting app is chosen, the other participants are transcribed as `[Others]` again, so Claude can follow
 them. Claude's own voice also reaches your headset and therefore the monitor channel; monitor lines that overlap

@@ -2,11 +2,11 @@
 
 [日本語](macos-setup.ja.md)
 
-This guide sets up shadow-clerk on macOS so it transcribes both **your voice (microphone)** and **the other participants (the meeting app's audio)**.
+This guide covers the macOS-specific parts of setting up shadow-clerk, which transcribes both **your voice (microphone)** and **the other participants (the meeting app's audio)**. Installing shadow-clerk itself is step 2 of [Setup](../README.md#setup) in the README; this guide tells you when to go there and come back.
 
 ## How it works
 
-macOS has no way to record what other apps play. You install **BlackHole**, a virtual audio device, and send the Mac's sound to both your earphones (or speakers) and BlackHole. shadow-clerk records BlackHole as the other participants' voices.
+macOS has no way to record what other apps play. You install **BlackHole**, a virtual audio device, and send the Mac's sound to both your earphones (or speakers) and BlackHole. shadow-clerk records BlackHole as the other participants' voices. Any other virtual driver works too if you set `monitor_device` to its name.
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,9 @@ A Multi-Output Device is a macOS feature that plays the same sound on several de
 
 The screenshots below are from a Mac set to Japanese; the English labels are given in the text.
 
-## Step 1: Install the software
+## 1. Before you install
+
+### Install the software
 
 Run these in Terminal, one at a time:
 
@@ -33,7 +35,7 @@ xcode-select --install
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 #    Then run the two commands it prints under "Next steps"
 
-# 3. uv and Python
+# 3. uv and Python (the bundled Python 3.9 is too old)
 curl -LsSf https://astral.sh/uv/install.sh | sh
 #    Open a new Terminal window here
 uv python install 3.13
@@ -45,7 +47,9 @@ brew install blackhole-2ch
 sudo killall coreaudiod
 ```
 
-## Step 2: Create a Multi-Output Device
+No system package is needed for shadow-clerk itself: the `sounddevice` wheel ships PortAudio.
+
+### Create a Multi-Output Device
 
 1. Open **Audio MIDI Setup**. It is a separate app in **Applications → Utilities**, not a pane of System Settings (or type "Audio MIDI" in Spotlight)
 2. Check that **BlackHole 2ch** is in the list on the left, then click **+** at the bottom left (①) → **Create Multi-Output Device**
@@ -62,7 +66,7 @@ sudo killall coreaudiod
 | ③ | Set **Primary Device** to the speakers (the device you listen on) |
 | ④ | Tick **Drift Correction** for **BlackHole 2ch** (the primary device's box is greyed out) |
 
-## Step 3: Choose the output and input
+### Choose the output and input
 
 In the list on the left of Audio MIDI Setup, right-click:
 
@@ -75,7 +79,7 @@ When it is right, the speaker icon sits next to **Multi-Output Device** and the 
 
 The **volume keys do not work** while a Multi-Output Device is the output. Set the volume per device in Audio MIDI Setup.
 
-## Step 4: Using earphones
+### Using earphones
 
 **Earphones (or headphones) are recommended** for meetings. With speakers, the microphone picks up the other participants and their words also appear under your own name.
 
@@ -94,19 +98,22 @@ When you plug in earphones, macOS **switches the output to them directly**. Soun
 
 If you switch between speakers and earphones often, create two Multi-Output Devices ("Speakers + BlackHole" and "Earphones + BlackHole"). Double-click a name to rename it.
 
-## Step 5: Install and start shadow-clerk
+Next, install shadow-clerk: [README → 2. Install](../README.md#2-install). Whisper runs on the CPU.
+
+## 2. After installing
+
+Check the devices:
 
 ```bash
-uv tool install shadow-clerk
 clerk-daemon --list-devices
 ```
 
 When the last line reads `[Auto-detect] sounddevice monitor: device #<number>`, BlackHole is ready to be used for the other participants.
 
-Add this line to `~/.local/share/shadow-clerk/config.yaml`. Mac keyboards have no key for the default Push-to-Talk setting (`f23`):
+Add this line to `~/.local/share/shadow-clerk/config.yaml` (the data directory is the same as on Linux). Mac keyboards have no `f23` or Menu key for the default Push-to-Talk setting:
 
 ```yaml
-voice_command_key: alt_r   # right Option key; null to disable Push-to-Talk
+voice_command_key: alt_r   # right Option key; another modifier, f13–f20, or null to disable Push-to-Talk
 ```
 
 Start the daemon and open the dashboard at <http://localhost:8765>:
@@ -123,7 +130,9 @@ macOS asks for these permissions the first time (**System Settings → Privacy &
 | Accessibility, Input Monitoring | Push-to-Talk |
 | Screen Recording | Whole-screen screenshots from the browser extension |
 
-## Step 6 (optional): Let Claude join the meeting
+## 3. Feature-specific settings
+
+### Let Claude join the meeting
 
 This sends Claude's voice in "Talk with Claude" to the other participants too. The meeting app uses the virtual device **BlackHole 16ch** as its microphone, and both your microphone and Claude's voice are played into it. macOS adds up the sound that several apps play to the same output device, so the other participants hear both.
 
@@ -151,6 +160,10 @@ Claude's voice plays to BlackHole 16ch and to the output you listen to (`talk_ou
 - **Do not pick BlackHole 2ch**: it only carries the other participants. Claude's voice played there does not reach them.
 - **Keep the system input on MacBook Air Microphone**: if it is BlackHole 16ch, Claude's voice is transcribed as `[自分]`.
 - **Muting stops Claude too**: if you mute yourself in the meeting app, Claude is muted as well, because both go through the same input.
+
+### Other notes
+
+- **Docker**: not supported (the image expects a Linux PulseAudio socket).
 
 ## Troubleshooting
 
