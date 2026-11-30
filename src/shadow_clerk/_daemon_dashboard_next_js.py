@@ -13,6 +13,7 @@ from shadow_clerk._daemon_dashboard_js_talk import _JS_TEMPLATE_TALK
 from shadow_clerk._daemon_dashboard_js_voiceprints import _JS_TEMPLATE_VOICEPRINTS
 from shadow_clerk._daemon_dashboard_next_js_core import _NEXT_JS_CORE
 from shadow_clerk._daemon_dashboard_next_js_extract import _NEXT_JS_EXTRACT
+from shadow_clerk._daemon_dashboard_next_js_gcal import _NEXT_JS_GCAL
 from shadow_clerk._daemon_dashboard_next_js_list import _NEXT_JS_LIST
 from shadow_clerk._daemon_dashboard_next_js_more import _NEXT_JS_MORE
 from shadow_clerk._daemon_dashboard_next_js_mtgcfg import _NEXT_JS_MTGCFG
@@ -26,7 +27,7 @@ from shadow_clerk._daemon_dashboard_next_js_transcript import _NEXT_JS_TRANSCRIP
 from shadow_clerk._daemon_dashboard_next_js_view import _NEXT_JS_VIEW
 
 _NEXT_JS_MODULES = (_NEXT_JS_CORE + _NEXT_JS_LIST + _NEXT_JS_TRANSCRIPT + _NEXT_JS_EXTRACT + _NEXT_JS_RIGHT
-                    + _NEXT_JS_VIEW + _NEXT_JS_START + _NEXT_JS_MTGCFG + _NEXT_JS_TALK + _NEXT_JS_SEARCH + _NEXT_JS_MORE
+                    + _NEXT_JS_VIEW + _NEXT_JS_START + _NEXT_JS_MTGCFG + _NEXT_JS_GCAL + _NEXT_JS_TALK + _NEXT_JS_SEARCH + _NEXT_JS_MORE
                     + _NEXT_JS_SPEAKERS)
 # 流用する現行モジュール（コンソールの描画・ブラウザの読み上げ・Claude と会話・ようこそ / スキル更新・設定・用語集・
 # 音声コマンド・使い方・今日の予定・話者の名前付けと覚えている声）。読み込み時に es などの shim を使うので shim の後ろ。

@@ -222,6 +222,11 @@ main.aiview .aicon { display:flex; }
 #nxLogView { display:block; overflow:auto; }
 #nxRespView { display:block; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
 #nxRespView:empty::before { content:attr(data-empty); color:var(--muted); }
+.gcm { width:560px; } .gc-body { max-height:60vh; overflow-y:auto; }
+.gc-day { font-size:12px; font-weight:600; color:var(--muted); margin:12px 0 4px; padding-bottom:2px; border-bottom:1px solid var(--line); }
+.gc-ev { display:flex; align-items:flex-start; gap:8px; padding:6px 0; }
+.gc-main { flex:1; min-width:0; } .gc-main b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gc-main .muted { font-size:11.5px; } .gcm .row { align-items:center; }
 .lg-model { font-family:ui-monospace,monospace; font-size:12.5px; }
 
 /* left pane */
