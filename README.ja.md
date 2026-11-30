@@ -123,6 +123,12 @@ uv tool update-shell
 - **`--with PyAudioWPatch`**: WASAPI ループバックモニターキャプチャに [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) を使用。`pyproject.toml` で Windows 限定 dep として宣言してあるが、uv のバージョンによって local editable install から PEP 508 marker を確実に解決しない場合があるため明示するのが安全。
 - **`--with sherpa-onnx`**(ReazonSpeech 利用時のみ): 同様の理由。Windows wheel(`onnxruntime.dll` 同梱)を確実に選ばせ、Linux wheel が誤って入って `libonnxruntime.so` が見つからなくなる事故を防ぐ。
 
+#### Docker（Linux）
+
+PulseAudio か PipeWire が動いている Linux なら、手順 1 と 2 の代わりに Docker を使える。イメージに Python と PortAudio が
+入っていて、docker-compose なら [Claude と会話](#claude-と会話) 用の VOICEVOX も一緒に起動できる。[Docker](#docker) を参照。
+Windows と macOS の Docker には対応していない。
+
 #### extra 一覧
 
 | extra | 加わるもの |

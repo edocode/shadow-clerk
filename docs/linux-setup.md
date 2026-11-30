@@ -30,6 +30,8 @@ Check that PipeWire (`wpctl status`) or PulseAudio (`pactl info`) is running. Ei
 
 Next, install shadow-clerk: [README → 2. Install](../README.md#linux-and-macos).
 
+To run it in Docker instead, you only need Docker itself and a running PipeWire or PulseAudio; the image brings Python and PortAudio and records through the host's PulseAudio socket. See [README → Docker (Linux)](../README.md#docker-linux).
+
 ## 2. After installing
 
 Check the devices:
@@ -59,10 +61,6 @@ In the **Talk with Claude** dialog, pick the meeting app under **Send Claude's v
 - If the app reopens its microphone, the link is restored automatically.
 - **Muting stops Claude too**: muting yourself in the meeting app mutes Claude as well, because the voice goes into the same input.
 - With a route set, speech plays to PipeWire's default output and `talk_output_devices` is not used.
-
-### Docker
-
-The Docker image records through the host's PulseAudio (or PipeWire's PulseAudio) socket. See [Docker](../README.md#docker).
 
 ## Troubleshooting
 

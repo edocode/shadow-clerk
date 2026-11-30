@@ -123,6 +123,12 @@ Why `--python` and `--with` are explicit:
 - **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
 - **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
 
+#### Docker (Linux)
+
+On a Linux host with PulseAudio or PipeWire, Docker can replace steps 1 and 2: the image brings Python and
+PortAudio, and docker-compose can start VOICEVOX for [Talk with Claude](#talk-with-claude) too. See [Docker](#docker).
+Docker is not supported on Windows or macOS.
+
 #### Extras
 
 | Extra | Adds |

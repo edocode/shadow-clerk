@@ -30,6 +30,8 @@ PipeWire（`wpctl status`）か PulseAudio（`pactl info`）が動いている�
 
 次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#linuxmacos)。
 
+代わりに Docker で動かすなら、要るのは Docker 本体と、動いている PipeWire か PulseAudio だけです。イメージに Python と PortAudio が入っていて、ホストの PulseAudio ソケット経由で録音します。[README → Docker（Linux）](../README.ja.md#dockerlinux) を参照してください。
+
 ## 2. インストールしたあとに
 
 デバイスを確かめます。
@@ -59,10 +61,6 @@ sudo usermod -aG input $USER   # 一度ログアウトしてログインし直�
 - 会議アプリがマイクを開き直しても、自動でつなぎ直します。
 - **ミュートすると Claude の声も止まる**: 会議アプリで自分をミュートすると、Claude の声も届きません。同じ入力に入るためです。
 - 届ける先を選ぶと、再生は PipeWire のデフォルト出力に出るため、`talk_output_devices` は使われません。
-
-### Docker
-
-Docker イメージは、ホストの PulseAudio（または PipeWire の PulseAudio 互換）ソケット経由で録音します。[Docker](../README.ja.md#docker) を参照してください。
 
 ## トラブルシューティング
 
