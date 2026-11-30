@@ -1,9 +1,10 @@
 """Shadow-clerk daemon: / ダッシュボード JavaScript — 今後の予定モーダル（Google Calendar の予定から会議ごとの設定を開く）"""
 from __future__ import annotations
 
-# 今日の分はポーリングのキャッシュ（GET /api/gcal-events、🔴/✅ の状態つき）、明日 0:00 以降は
-# GET /api/gcal-events?from=&days=7 でその場で取り、「もっと見る」で 7 日ずつ足す。
-# 両方に入る予定（日本時間の早朝など）は id で 1 回にし、キャッシュ側（状態つき）を残す。
+# ポーリングのキャッシュ（GET /api/gcal-events、🔴/✅ の状態つき）は UTC の日付の終わりまでしか持たない
+# （日本時間なら 9:00 まで）ので、範囲取得はローカルの今日 0:00 から 8 日（今日＋7 日）を
+# GET /api/gcal-events?from=&days= でその場で取り、「もっと見る」で 7 日ずつ足す。
+# 両方に入る予定は id で 1 回にし、キャッシュ側（状態つき）を残す。
 # 「設定」はサーバーが返す会議名 meeting で会議ごとの設定モーダルを開き、閉じたらこのモーダルに戻る（取り直さない）
 _NEXT_JS_GCAL = r"""
 const nxGc={events:new Map(),until:null,loading:false,enabled:true,err:''};
@@ -15,8 +16,8 @@ function nxGcTime(d){return d.toLocaleTimeString([],{hour:'2-digit',minute:'2-di
 function nxGcAdd(list){
   (list||[]).forEach(ev=>{if(String(ev.start||'').includes('T')&&!nxGc.events.has(ev.id))nxGc.events.set(ev.id,ev);});
 }
-async function nxGcFetch(from){
-  const d=await nxApi('/api/gcal-events?from='+encodeURIComponent(from.toISOString())+'&days='+nxGcDays);
+async function nxGcFetch(from,days){
+  const d=await nxApi('/api/gcal-events?from='+encodeURIComponent(from.toISOString())+'&days='+days);
   if(!d||!Array.isArray(d.events))throw new Error(d&&d.message||'');
   return d.events;
 }
@@ -44,15 +45,15 @@ function nxGcRender(){
   }).join('');
 }
 async function nxOpenGcal(){
-  const from=nxGcDay(new Date(),1);
+  const from=nxGcDay(new Date());
   Object.assign(nxGc,{events:new Map(),until:from,loading:true,enabled:true,err:''});
   nxGcRender();nxModal('nxGcModal',true);
-  const [cache,range]=await Promise.all([nxApi('/api/gcal-events').catch(()=>null),nxGcFetch(from).catch(()=>null)]);
+  const [cache,range]=await Promise.all([nxApi('/api/gcal-events').catch(()=>null),nxGcFetch(from,nxGcDays+1).catch(()=>null)]);
   nxGc.loading=false;
   if(cache&&cache.enabled===false)nxGc.enabled=false;
   else{
     nxGcAdd(cache&&cache.events);
-    if(range){nxGcAdd(range);nxGc.until=nxGcDay(from,nxGcDays);}else nxGc.err=I18N['nx.gc_failed'];
+    if(range){nxGcAdd(range);nxGc.until=nxGcDay(from,nxGcDays+1);}else nxGc.err=I18N['nx.gc_failed'];
   }
   nxGcRender();
 }
@@ -60,7 +61,7 @@ async function nxOpenGcal(){
 async function nxGcMore(){
   if(nxGc.loading)return;
   nxGc.loading=true;nxGc.err='';nxGcRender();
-  try{nxGcAdd(await nxGcFetch(nxGc.until));nxGc.until=nxGcDay(nxGc.until,nxGcDays);}
+  try{nxGcAdd(await nxGcFetch(nxGc.until,nxGcDays));nxGc.until=nxGcDay(nxGc.until,nxGcDays);}
   catch(e){nxGc.err=I18N['nx.gc_failed'];}
   nxGc.loading=false;nxGcRender();
 }

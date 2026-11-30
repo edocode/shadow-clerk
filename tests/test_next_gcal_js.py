@@ -98,7 +98,7 @@ const at=(dayOff,h,m)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDa
 const ev=(id,summary,dayOff,h,status,meeting)=>({id,summary,start:at(dayOff,h),end:at(dayOff,h+1),status:status||'pending',
   attendees:['alice'],meeting:meeting||summary});
 const GC={hold:false,release:null,n:0,cache:{enabled:true,events:[ev('t1','今日の会議',0,23,'started'),ev('e1','早朝の会議',1,7,'started')]},
-  chunks:[[ev('e1','早朝の会議',1,7),ev('d1','週次定例',2,10),{id:'ad',summary:'休暇',start:'2026-12-02',end:'2026-12-03',status:'pending',meeting:'休暇'}],
+  chunks:[[ev('g1','午後の会議',0,15),ev('e1','早朝の会議',1,7),ev('d1','週次定例',2,10),{id:'ad',summary:'休暇',start:'2026-12-02',end:'2026-12-03',status:'pending',meeting:'休暇'}],
           [ev('d2','acme 打ち合わせ',9,14,'pending','acme_打ち合わせ')]],
   range(){const c=this.fail?{status:'error',message:'boom'}:{enabled:true,events:this.chunks[this.n]||[]};if(!this.fail)this.n++;return c;}};
 (async()=>{
@@ -108,12 +108,11 @@ const gcGets=()=>gets.filter(u=>u.startsWith('/api/gcal-events'));
 const shown=id=>els[id].classList.contains('show');
 gets.length=0;click('nxMiGcal');await settle();
 out.open={shown:shown('nxGcModal'),gets:gcGets(),body:els.nxGcBody.innerHTML,until:els.nxGcUntil.textContent};
-const tomorrow=new Date();tomorrow.setHours(0,0,0,0);tomorrow.setDate(tomorrow.getDate()+1);
-out.tomorrowIso=tomorrow.toISOString();
+const today0=new Date();today0.setHours(0,0,0,0);out.todayIso=today0.toISOString();
 /* もっと見る */
 gets.length=0;click('nxGcMore');await settle();
 out.more={gets:gcGets(),body:els.nxGcBody.innerHTML};
-const t8=new Date(tomorrow);t8.setDate(t8.getDate()+7);out.t8Iso=t8.toISOString();
+const t8=new Date(today0);t8.setDate(t8.getDate()+8);out.t8Iso=t8.toISOString();
 /* 連打: 応答を止めたまま 2 回 */
 gets.length=0;GC.hold=true;click('nxGcMore');await settle();click('nxGcMore');await settle();
 out.double={gets:gcGets().length,disabled:els.nxGcMore.disabled};
@@ -151,12 +150,15 @@ def main() -> int:
     ja = STRINGS["ja"]
     o = out["open"]
     check("open: メニューで開く", o["shown"] is True)
-    check("open: キャッシュと翌日から 7 日の 2 本", sorted(o["gets"]) == sorted([
-        "/api/gcal-events", "/api/gcal-events?from=" + out["tomorrowIso"].replace(":", "%3A") + "&days=7"]), repr(o["gets"]))
+    check("open: キャッシュと今日 0:00 から 8 日の 2 本", sorted(o["gets"]) == sorted([
+        "/api/gcal-events", "/api/gcal-events?from=" + out["todayIso"].replace(":", "%3A") + "&days=8"]), repr(o["gets"]))
     body = o["body"]
     check("dedupe: 早朝の会議は 1 回だけ", body.count("<b>早朝の会議</b>") == 1, body[:600])
     check("dedupe: 状態はキャッシュ側（🔴 は今日の会議と早朝の会議の 2 つ）", body.count("🔴") == 2, body[:600])
     check("allday: 終日の予定は出さない", "休暇" not in body)
+    check("today gap: キャッシュに無い今日の午後の予定も出る（今日の見出しの下）",
+          "<b>午後の会議</b>" in body and body.index("今日の会議") > body.index("午後の会議") > body.index(ja["nx.gc_today"])
+          and body.index("午後の会議") < body.index("早朝の会議"), body[:600])
     check("今日の見出し", ja["nx.gc_today"] in body)
     check("日付順", body.index("今日の会議") < body.index("早朝の会議") < body.index("週次定例"))
     check("設定ボタンは meeting を持つ", 'data-mtg="週次定例"' in body and ja["nx.gc_settings"] in body)
