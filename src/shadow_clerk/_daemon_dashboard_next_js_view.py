@@ -75,7 +75,7 @@ function nxDrawerStat(){
   if(d==='log'||d==='resp')return '';
   return I18N[(d==='talk'?s.talk_console_running:s.console_running)?'nx.d_running':'nx.d_idle'];
 }
-/* 中央に出しているときは中央、ドロワーを開いて AI / Claude と会議 のタブを選んでいればそこ。どちらでもなければ（ログ・応答）動かさない */
+/* 中央に出しているときは中央、ドロワーを開いて AI / Claude と会話 のタブを選んでいればそこ。どちらでもなければ（ログ・応答）動かさない */
 function nxConsoleSpot(){
   const s=nxState;
   if(s.view==='CON')return ['assistant','nxConsoleMain'];

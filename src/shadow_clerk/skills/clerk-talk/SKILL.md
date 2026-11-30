@@ -1,8 +1,8 @@
 ---
-description: shadow-clerk の「Claude と会議」で、ユーザーと音声で議論する。ダッシュボードの「Claude と会議」から talk コンソールで自動的に起動される。ユーザーの発言は shadow-clerk の文字起こしとして届き、あなたの応答は shadow-clerk が音声で読み上げる。「/clerk-talk」と打たれたとき、声で議論したい・Claude と会議したいと言われたときに使う。
+description: shadow-clerk の「Claude と会話」で、ユーザーと音声で議論する。ダッシュボードの「Claude と会話」から talk コンソールで自動的に起動される。ユーザーの発言は shadow-clerk の文字起こしとして届き、あなたの応答は shadow-clerk が音声で読み上げる。「/clerk-talk」と打たれたとき、声で議論したい・Claude と会話したいと言われたときに使う。
 allowed-tools: Bash(curl -s "http://localhost:*) Bash(curl -s -X POST "http://localhost:*) Bash(curl -sN "http://localhost:*) Monitor Agent
 metadata:
-  version: "1.12.1"
+  version: "1.12.2"
 ---
 
 # clerk-talk — 声で議論する
@@ -30,7 +30,7 @@ curl -s "http://localhost:8765/api/talk-mode"
  "persona_instructions": "…", "glossary": true, "early_reply": true, "skill": "", "language": "ja", "credit": "VOICEVOX:…", "error": ""}
 ```
 
-- `active` が false なら talk mode は始まっていない。ユーザーに「ダッシュボードの『Claude と会議』から始めてください」と伝えて終える
+- `active` が false なら talk mode は始まっていない。ユーザーに「ダッシュボードの『Claude と会話』から始めてください」と伝えて終える
 - `topic` が議題。空なら最初に何を話したいかを尋ねる
 - `skill` が空でなければ、下の「用語集と聞き間違いを読む」と「聞く」を済ませてから、その skill（`/<skill>`）に切り替えて
   その手順で進める。`topic` はその skill への希望として渡す（例: `clerk-practice` なら練習したい内容）。
@@ -119,7 +119,7 @@ Monitor で新しい発言を待つ:
 ```
 Monitor(
   command: 'curl -sN "http://localhost:8765/api/watch?interval=1&exclude=claude&interim=1&interim_min=5&pronounce=1&unanswered=4"',
-  description: "Claude と会議の発言",
+  description: "Claude と会話の発言",
   persistent: true,
   timeout_ms: 3600000
 )

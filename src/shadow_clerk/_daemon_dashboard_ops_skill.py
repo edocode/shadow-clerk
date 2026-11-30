@@ -27,7 +27,7 @@ from shadow_clerk.domain.meeting_config import MeetingConfig
 logger = logging.getLogger("shadow-clerk")
 
 # 監視ストリームの既定。1 行ずつ流すと発言のたびに起こされて会議に追いつけず、
-# 1 分を超えると指摘が手遅れになる。Claude と会議の skill は 1 秒で張る
+# 1 分を超えると指摘が手遅れになる。Claude と会話の skill は 1 秒で張る
 WATCH_INTERVAL_DEFAULT = 25
 WATCH_IDLE_DEFAULT = 600
 WATCH_INTERVAL_RANGE = (1, 300)
@@ -419,16 +419,16 @@ class _DashboardHandlerSkillOps:
         <pronounce segment_at="…" trimmed="0|1">要約</pronounce> の1行で流す（要約は Attempt.brief()）。解析待ちのセグメントがある間は確定行を最大
         WATCH_PRONOUNCE_HOLD_SEC 秒止め、その [自分] 行と解析結果を同じ通知で流す。
 
-        exclude=claude を付けると、[Claude] 行（Claude と会議で Claude 自身が話した内容）を流さない。
+        exclude=claude を付けると、[Claude] 行（Claude と会話で Claude 自身が話した内容）を流さない。
         残る行が無ければ <transcript> ごと流さない（自分の声の行で Claude を起こさないため）。既定は全行を流す。
 
         unanswered=N を付けると、最後の [自分] の発言に [Claude] 行が続かないまま N 秒たったら
-        <notice>N 秒間 返事なし…</notice> を1回流す。ユーザーがまだ話している間は数え直す。Claude と会議の skill が、
+        <notice>N 秒間 返事なし…</notice> を1回流す。ユーザーがまだ話している間は数え直す。Claude と会話の skill が、
         ユーザーは話し終えたのに、途中だと思って待ち続けるのを防ぐのに使う。Claude が話したあとユーザーが
         黙っているだけなら流さない（既定は流さない）。
 
         kind=advice なら、transcript に対応する advice ファイルを見張り、書き換わるたびに中身を丸ごと流す
-        （advice は上書きされるので差分ではなく全体）。Claude と会議の skill が、会議アシスタントの論点を
+        （advice は上書きされるので差分ではなく全体）。Claude と会話の skill が、会議アシスタントの論点を
         拾って自分から切り出すために使う。
 
         Monitor ツールは長く走るコマンドを要求するので、単発の API では

@@ -32,7 +32,7 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 - [使い方](#使い方)
   - [デーモンの起動](#デーモンの起動) · [音声デバイスの選択](#音声デバイスの選択) · [入力レベル表示](#入力レベル表示)
   - [ダッシュボード](#ダッシュボード) · [音声コマンド](#音声コマンド) · [CLI オプション](#cli-オプション) · [clerk-util のサブコマンド](#clerk-util-のサブコマンド)
-  - [翻訳・要約のプロバイダ](#翻訳要約のプロバイダ) · [Claude と会議](#claude-と会議) · [議事録生成](#議事録生成) · [AI コンソール](#ai-コンソール) · [ブラウザのスクリーンショット](#ブラウザのスクリーンショット)
+  - [翻訳・要約のプロバイダ](#翻訳要約のプロバイダ) · [Claude と会話](#claude-と会話) · [議事録生成](#議事録生成) · [AI コンソール](#ai-コンソール) · [ブラウザのスクリーンショット](#ブラウザのスクリーンショット)
 - [設定](#設定)
 - [ファイル構成](#ファイル構成)
 - [トラブルシューティング](#トラブルシューティング)
@@ -40,130 +40,11 @@ PyPI で公開中: <https://pypi.org/project/shadow-clerk/>
 
 ## 動作環境
 
-| OS | 対応状況 | 備考 |
-|----|----------|------|
-| Linux (PipeWire/PulseAudio) | 対応 | 主開発ターゲット |
-| Windows 10/11 | 対応 | WASAPI ループバックでモニターキャプチャ（既定の再生デバイスに追従） |
-| macOS | 対応 | 仮想オーディオドライバ（BlackHole）経由でモニターキャプチャ — [macOS 固有の注意点](#macos-固有の注意点) を参照 |
-
-### Windows 固有の注意点
-
-画面付きの手順（Claude を会議に参加させるための VB-CABLE のオプション設定を含む）は [docs/windows-setup.ja.md](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md) を参照。
-
-#### 事前準備（PowerShell・uv・Git）
-
-Windows には標準で `uv` も `git` も入っていません。以下のコマンドはすべて **PowerShell** で実行します:
-
-- **PowerShell の起動**: Windows キーを押して `powershell` と入力し、**Windows PowerShell** を選ぶ（またはスタートボタンを右クリック →**ターミナル**）。管理者権限は不要です。
-- **uv のインストール**（どちらか一方）:
-  ```powershell
-  winget install --id=astral-sh.uv -e
-  # または公式インストーラー:
-  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-  ```
-- **Git のインストール**（ReazonSpeech k2 パッケージを Git リポジトリから取得するために必要）:
-  ```powershell
-  winget install --id Git.Git -e
-  ```
-- インストール後は **PowerShell を開き直して** `PATH` を反映し、`uv --version` と `git --version` で確認します。
-
-`winget` が見つからない場合は Microsoft Store から **アプリ インストーラー** を入れるか、uv は <https://docs.astral.sh/uv/getting-started/installation/>、Git は <https://git-scm.com/download/win> から入手してください。
-
-#### インストール
-
-推奨インストール(Windows 用 dep を明示):
-
-```powershell
-uv python install 3.13
-uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
-# ツールの置き場所 (%USERPROFILE%\.local\bin) を PATH に追加し、PowerShell を開き直す:
-uv tool update-shell
-```
-
-`--python` と `--with` を明示する理由:
-
-- **`--python 3.13`(uv 管理 Python)**: Microsoft Store 版 Python は AppContainer サンドボックスで動作し、`%APPDATA%\shadow-clerk` への書き込みが `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\` にリダイレクトされる。Python マイナーバージョン更新で package id が変わるとデータディレクトリが別パスに移り、過去の transcript/config が「消えた」状態になる。uv 管理 Python はサンドボックス外で動くので回避できる。daemon 起動時に Store Python を検知すると WARNING を出す。
-- **`--with PyAudioWPatch`**: WASAPI ループバックモニターキャプチャに [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) を使用。`pyproject.toml` で Windows 限定 dep として宣言してあるが、uv のバージョンによって local editable install から PEP 508 marker を確実に解決しない場合があるため明示するのが安全。
-- **`--with sherpa-onnx`**(ReazonSpeech 利用時のみ): 同様の理由。Windows wheel(`onnxruntime.dll` 同梱)を確実に選ばせ、Linux wheel が誤って入って `libonnxruntime.so` が見つからなくなる事故を防ぐ。
-
-その他:
-
-- **マイク権限**: 起動するターミナルにマイクアクセスを許可する(Windows 設定 → プライバシーとセキュリティ → マイク)。
-- **モニターキャプチャ**: WASAPI ループバックでシステムの既定の再生デバイスを録音。サウンド設定で既定デバイスを切り替えると、キャプチャ対象も切り替わる。
-- **データディレクトリ**: `%APPDATA%\shadow-clerk`(README 内の `~/.local/share/shadow-clerk` は Windows ではこのパスにマップされる)。`SHADOW_CLERK_DATA_DIR` 環境変数で上書き可。
-- **リモートデスクトップ(RDP)**: RDP セッション内で動作している場合、ホストの「リモート オーディオ」仮想デバイスは自動でスキップされる(セグフォするか何も拾えないため)。代わりに非 RDP の loopback デバイスがあればそれを使う。無い場合はモニターキャプチャ無効でマイクのみで動作する。
-- **`voice_command_key`**: デフォルトの `f23` は Linux/xremap 用の慣習。Windows では `null`(PTT 無効)または `menu`/`ctrl_r`/`ctrl_l`/`alt_r`/`alt_l`/`shift_r`/`shift_l` のいずれかを `config.yaml` で設定する。
-- **daemon の停止**: `clerk-util stop` が動作する(Windows では内部で `taskkill` を使用)。`clerk-util start` はフォアグラウンドで起動し Ctrl+C で停止できる(Linux と同じ挙動)。`clerk-daemon --daemon` は分離起動する: `fork()` が無いので `DETACHED_PROCESS` で自分を起こし直し、親は抜ける。
-- **AI コンソール**: ConPTY を [pywinpty](https://github.com/andfoy/pywinpty) 経由で使う(Windows 限定 dep として宣言済み)。入っていなくても daemon 自体は動き、コンソールだけが「pywinpty が要る」と報告して起動しない。
-- **Claude と会議**: Claude の声を会議アプリに届けるには VB-CABLE などの仮想オーディオケーブルを使う。[Claude と会議](#claude-と会議)を参照。
-- **スタンドアロンバイナリ**: `clerk-daemon.exe` と `clerk-util.exe` を PyInstaller で作れる。[スタンドアロンバイナリのビルド](#スタンドアロンバイナリのビルド)を参照。
-
-#### デスクトップショートカット
-
-コマンドを打たずに起動・停止できるよう、ショートカットを一度作っておくと便利です。インストール後に PowerShell で実行します:
-
-```powershell
-$exe = Join-Path (uv tool dir --bin) "clerk-util.exe"
-$shell = New-Object -ComObject WScript.Shell
-foreach ($s in @(@("Shadow Clerk", "start -d"), @("Shadow Clerk (stop)", "stop"))) {
-    $lnk = $shell.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\$($s[0]).lnk")
-    $lnk.TargetPath = $exe
-    $lnk.Arguments = $s[1]
-    $lnk.WindowStyle = 7  # 最小化で起動
-    $lnk.Save()
-}
-```
-
-**Shadow Clerk** でデーモンをバックグラウンド起動し、ダッシュボード <http://localhost:8765> を開きます。**Shadow Clerk (stop)** で停止します。
-
-手で作る場合は、デスクトップを右クリック →**新規作成**→**ショートカット** を選び、`%USERPROFILE%\.local\bin\clerk-util.exe start -d` と入力し（置き場所が違う場合は `uv tool dir --bin` で確認できます）、名前を付けます。
-
-サインイン時に自動起動したい場合は、**Shadow Clerk** のショートカットをスタートアップフォルダーにコピーします（Win+R で `shell:startup` と入力すると開きます）。
-
-### macOS 固有の注意点
-
-macOS は他のアプリが鳴らしている音を録れないため、モニター（相手の声）は仮想オーディオドライバ経由でキャプチャします。[BlackHole](https://github.com/ExistentialAudio/BlackHole) は自動で検出します。それ以外のドライバは `monitor_device` にデバイス名を書けば使えます。
-
-スクリーンショット付きの手順（イヤホンを使う場合・困ったときを含む）は [docs/macos-setup.ja.md](docs/macos-setup.ja.md) を参照してください。
-
-#### 事前準備
-
-```bash
-xcode-select --install                                # git
-curl -LsSf https://astral.sh/uv/install.sh | sh       # uv
-uv python install 3.13                                # OS 付属の Python 3.9 は古くて使えない
-brew install blackhole-2ch                            # または BlackHole 配布元のインストーラ
-```
-
-- **uv**: インストーラがシェルの設定ファイルで `~/.local/bin` を `PATH` に追加します。`uv` を使う前にターミナルのウィンドウを開き直してください（または `source ~/.zprofile`）
-- **Homebrew**（`brew install` に必要）: <https://brew.sh> の手順で入れます
-  ```bash
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  ```
-  途中で Mac のログインパスワードを聞かれます。終わったら **Next steps** に表示される 2 行のコマンドを実行して `brew` を `PATH` に追加します
-
-`clerk-daemon --list-devices` に BlackHole が出ない場合は、`sudo killall coreaudiod` で Core Audio を再起動します（または Mac を再起動）。
-
-#### システムの音を BlackHole に流す
-
-1. **Audio MIDI 設定** を開き（システム設定の項目ではなく、**アプリケーション → ユーティリティ** にある別のアプリ）、**＋** →**複数出力装置を作成**
-2. スピーカー（ヘッドホン）と **BlackHole 2ch** にチェックを入れる。**プライマリ装置**（主装置）はスピーカー（ヘッドホン）にし、BlackHole の **音ずれ補正**（ドリフト補正）をオンにする
-3. 作った装置を右クリック →**このサウンド出力装置を使用**
-4. **システム設定 → サウンド → 入力** は実マイクのままにする。マイクは OS の既定入力に従い、それが BlackHole だと警告をログに出します
-
-複数出力装置を出力にしている間は音量キーが効きません。音量は Audio MIDI 設定で装置ごとに調整します。
-
-#### インストール
-
-[セットアップ](#セットアップ) の手順 2 を Linux と同じように実行します（`sounddevice` のホイールに PortAudio が入っているのでシステムパッケージは不要）。Whisper は CPU で動きます。
-
-#### 注意点
-
-- **許可**（システム設定 → プライバシーとセキュリティ）: 起動するターミナルに **マイク**。Push-to-Talk を使うなら **アクセシビリティ** と **入力監視**。拡張機能の画面全体スクリーンショットを使うなら **画面収録**
-- **`voice_command_key`**: Mac のキーボードには `f23` も Menu キーもありません。`alt_r`（右 Option）などの修飾キー、`f13`〜`f20`、または `null` にします
-- **データディレクトリ**: Linux と同じ `~/.local/share/shadow-clerk`
-- **Claude と会議**: Claude の声を会議アプリに流す機能は、PipeWire の代わりに仮想オーディオデバイス（BlackHole）を使う。[Claude と会議](#claude-と会議)を参照
-- **Docker**: 非対応（イメージは Linux の PulseAudio ソケットを前提にしています）
+| OS | 対応状況 | 備考 | セットアップガイド |
+|----|----------|------|--------------------|
+| Linux (PipeWire/PulseAudio) | 対応 | 主開発ターゲット | [Linux のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md) |
+| Windows 10/11 | 対応 | WASAPI ループバックでモニターキャプチャ（既定の再生デバイスに追従） | [Windows のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md) |
+| macOS | 対応 | 仮想オーディオドライバ（BlackHole）経由でモニターキャプチャ | [macOS のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md) |
 
 ## 機能と必要なもの
 
@@ -184,7 +65,7 @@ brew install blackhole-2ch                            # または BlackHole 配�
 | 音声コマンド (LLM マッチング) | OpenAI 互換 API | — | — | `llm_provider: api`, `api_endpoint`, `api_model` |
 | [誤字訂正](#オプション-誤字訂正翻訳前補正) (翻訳前) | `spell-check` extra | — | — | `libretranslate_spell_check: true` |
 | [AI コンソール](#ai-コンソール)（会議アシスタント） | Claude Code または Codex の CLI、`clerk-util install-skill` で入れるスキル | — | — | `auto_analyze`, `ai_assistant_command` |
-| [Claude と会議](#claude-と会議) | Claude Code の CLI、起動済みの VOICEVOX エンジン | — | — | `talk_*` |
+| [Claude と会話](#claude-と会話) | Claude Code の CLI、起動済みの VOICEVOX エンジン | — | — | `talk_*` |
 | Claude の声を会議アプリに届ける | Linux + PipeWire（`pw-dump`・`pw-link`・`pw-cat`）/ macOS・Windows は仮想オーディオデバイス（BlackHole・VB-CABLE） | — | — | `talk_route_app` |
 | [話者分離](#オプション-話者分離)（相手側に `[相手A]`, `[相手B]`… を付与、名前付け、声紋、会議中の名前表示） | `diarization` extra | — | — | `speaker_diarization`, `speaker_enrollment` |
 | [Google Calendar](#オプション-google-calendar-連携)（会議の自動開始・終了、参加予定者） | `gcal` extra、OAuth 認証情報 | — | — | `gcal_integration`, `gcal_credentials_file` |
@@ -196,17 +77,27 @@ brew install blackhole-2ch                            # または BlackHole 配�
 
 ## セットアップ
 
-### 1. システムパッケージ（Linux のみ）
+OS ごとの部分は OS 別のセットアップガイドにある。以下の各手順から、その該当箇所へリンクしている。
 
-```bash
-sudo apt install libportaudio2 portaudio19-dev
-```
+### Docker（Linux）
 
-Windows ではシステムパッケージは要らない（`sounddevice` の wheel が PortAudio を同梱している）。手順 2 の代わりに [Windows 固有の注意点](#windows-固有の注意点) のコマンドでインストールする。
+PulseAudio か PipeWire が動いている Linux なら、以下の手順 1 と 2 の代わりに Docker を使える。イメージに Python と PortAudio が
+入っている。Claude Code CLI を使う機能と Push-to-Talk はコンテナでは動かない。[Docker](#docker) を参照。
+Windows と macOS の Docker には対応していない。
+
+### 1. インストールの前に
+
+OS ごとの事前準備をする（uv。Linux は PortAudio、macOS は BlackHole と複数出力装置も）:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#1-インストールの前に)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#1-インストールの前に)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#1-インストールの前に)
 
 ### 2. インストール
 
-PyPI から、使いたい extra を付けて入れる:
+PyPI から、使いたい [extra](#extra-一覧) を付けて入れる。コマンドは OS で違う。
+
+#### Linux・macOS
 
 ```bash
 uv tool install shadow-clerk                        # 文字起こしだけ
@@ -216,22 +107,44 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
   --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"
 ```
 
+別の方法: `pipx install shadow-clerk` や venv 内で `pip install shadow-clerk` でも可。
+
+#### Windows
+
+PowerShell で実行する:
+
+```powershell
+uv python install 3.13
+uv tool install --python 3.13 --with PyAudioWPatch shadow-clerk                        # 文字起こしだけ
+uv tool install --python 3.13 --with PyAudioWPatch "shadow-clerk[gcal,diarization]"    # extra を付ける
+# ReazonSpeech とほとんどの extra（ReazonSpeech には sherpa-onnx も要る）:
+uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
+# ツールの置き場所 (%USERPROFILE%\.local\bin) を PATH に追加し、PowerShell を開き直す:
+uv tool update-shell
+```
+
+`--python` と `--with` を明示する理由:
+
+- **`--python 3.13`(uv 管理 Python)**: Microsoft Store 版 Python は AppContainer サンドボックスで動作し、`%APPDATA%\shadow-clerk` への書き込みが `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\` にリダイレクトされる。Python マイナーバージョン更新で package id が変わるとデータディレクトリが別パスに移り、過去の transcript/config が「消えた」状態になる。uv 管理 Python はサンドボックス外で動くので回避できる。daemon 起動時に Store Python を検知すると WARNING を出す。
+- **`--with PyAudioWPatch`**: WASAPI ループバックモニターキャプチャに [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) を使用。`pyproject.toml` で Windows 限定 dep として宣言してあるが、uv のバージョンによって local editable install から PEP 508 marker を確実に解決しない場合があるため明示するのが安全。
+- **`--with sherpa-onnx`**(ReazonSpeech 利用時のみ): 同様の理由。Windows wheel(`onnxruntime.dll` 同梱)を確実に選ばせ、Linux wheel が誤って入って `libonnxruntime.so` が見つからなくなる事故を防ぐ。
+
+#### extra 一覧
+
 | extra | 加わるもの |
 |---|---|
-| `reazonspeech` | 日本語 ASR の [ReazonSpeech k2](#オプション-asr-モデル)（上の `--with` も付ける） |
+| `reazonspeech` | 日本語 ASR の [ReazonSpeech k2](#オプション-asr-モデル)（コマンドにある `--with` も付ける） |
 | `moonshine` | [Moonshine Voice](#オプション-asr-モデル) |
 | `spell-check` | LibreTranslate の前の[誤字訂正](#オプション-誤字訂正翻訳前補正) |
 | `diarization` | [話者分離](#オプション-話者分離) |
 | `gcal` | [Google Calendar 連携](#オプション-google-calendar-連携) |
 | `pronounce` | [発音フィードバック](#オプション-発音フィードバック) |
 | `kana-hint` | [聞き間違いの目印](#オプション-聞き間違いの目印) |
-| `piper` | [Claude と会議](#claude-と会議)の英語の声 |
+| `piper` | [Claude と会話](#claude-と会話)の英語の声 |
 
 > **注意:** `uv tool install` はツールごとに1つの環境を管理します。異なる extras で再インストールする場合は `--force` を付けてください。`--force` なしでは「already installed」と表示され、extra が追加されません。指定した extras のみが含まれ、以前の extras は削除されます。
 
 > **`reazonspeech-k2-asr` を `--with` で別途指定する理由:** `reazonspeech-k2-asr` は PyPI ではなく Git のみで配布されており、PyPI のメタデータには直接 URL 参照を書けないため `reazonspeech` extra に含められない。ReazonSpeech k2 を使う場合は常に `--with` で追加すること。
-
-別の方法: `pipx install shadow-clerk` や venv 内で `pip install shadow-clerk` でも可。
 
 ### 2a. 開発用
 
@@ -250,10 +163,28 @@ ReazonSpeech は消える——欲しい extra は毎回まとめて指定する
 同じ理由で `uv pip install` で入れたものは宣言に無いため次の `uv sync` で消える。
 実行するなら最後にすること。
 
-これだけで文字起こし機能が使える。翻訳と議事録には、[翻訳・要約のプロバイダ](#翻訳要約のプロバイダ)で
-プロバイダを選ぶ。以下のオプション機能は、それぞれ上の表の extra が必要。
+### 3. インストールしたあとに
 
-### オプション: ASR モデル
+デバイスを確かめ、OS ごとの設定（権限、Push-to-Talk のキー、ショートカット）をする:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#2-インストールしたあとに)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#2-インストールしたあとに)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#2-インストールしたあとに)
+
+これだけで文字起こし機能が使える。翻訳と議事録には、[翻訳・要約のプロバイダ](#翻訳要約のプロバイダ)で
+プロバイダを選ぶ。
+
+### 4. オプション機能
+
+[Claude と会話](#claude-と会話) の声を会議に届けて、Claude を会議に参加させるときなど、OS ごとの設定が要る機能がある:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#3-機能ごとの設定)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#3-機能ごとの設定)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#3-機能ごとの設定)
+
+以下のオプション機能は、それぞれ [extra 一覧](#extra-一覧) の extra が必要。
+
+#### オプション: ASR モデル
 
 標準では Whisper（faster-whisper）を使い、extra は要らない。
 
@@ -358,7 +289,7 @@ Kotoba-Whisper に効き、ReazonSpeech と Moonshine には関係しない。
 1回の呼び出しの中で 30 秒窓をまたぐときだけで、ここでは区間ごとに独立して認識しているため、
 短い区間では何も変わらず、長い日英混在の区間では逆に繰り返しの暴走を起こした。
 
-### オプション: 聞き間違いの目印
+#### オプション: 聞き間違いの目印
 
 日本語のみ。別のモデル（ひらがなの wav2vec2 CTC モデル、1.2GB、初回に自動ダウンロード）が
 同じ音声を聞いてかなに書き取り、文字起こしの語の読みと食い違う所に、聞こえたかなを添える:
@@ -375,7 +306,7 @@ Kotoba-Whisper に効き、ReazonSpeech と Moonshine には関係しない。
 `kana-hint` extra（transformers, torch, SudachiPy + SudachiDict）が必要。設定の「聞き間違いの目印」で有効にする（`kana_hint: true`）。文字起こしの言語が `ja` 以外の
 ときは何もしない。CPU で 1 行あたり 0.2〜0.5 秒ほど増える。
 
-### オプション: 誤字訂正（翻訳前補正）
+#### オプション: 誤字訂正（翻訳前補正）
 
 `spell-check` extra が必要（`transformers`, `torch`, `sentencepiece` をインストール）。
 
@@ -387,7 +318,7 @@ spell_check_model: mbyhphat/t5-japanese-typo-correction  # デフォルト
 
 誤字訂正モデルは初回使用時に自動ダウンロードされる。音声認識の誤字を補正してから LibreTranslate に送信する。
 
-### オプション: 話者分離
+#### オプション: 話者分離
 
 文字起こしの中で、相手側の参加者を区別する。`diarization` extra（`onnxruntime` と `kaldi-native-fbank` が入る）が必要。
 
@@ -404,7 +335,7 @@ wespeaker ResNet34 の ONNX モデルは初回利用時にデータディレク�
 - `diarization_threshold`: 下げると同じ人が複数のラベルに分かれにくくなるが、別の人が同じラベルにまとまりやすくなる。実際の会議では 0.50〜0.65 程度が必要になることが多い。
 - ラベルは transcript ファイルごとに一意。出力先のファイルが変わると会議内のクラスタを捨て、そのファイルに既にある最大番号の続きから振る。
 
-#### 話者の名前付けと声紋
+##### 話者の名前付けと声紋
 
 ```yaml
 # config.yaml（ダッシュボードの設定モーダルでも変更可）
@@ -444,7 +375,7 @@ voiceprint_outlier_ratio: 0.03      # 自動で除外する塊の、その人の
 - 翻訳が実行中（one-shot・継続翻訳ループとも）のファイルは、終わるまで名前を付けられない。会議終了時の本登録は、翻訳が終わるのを最大 2 分待つ。
 - 既存の会議に行を切り出して統合すると、別人が同じラベルに混ざることがある。そのようなファイルは注意して名前を付けるか、新しい会議として切り出すこと。
 
-#### 会議中の話者の識別
+##### 会議中の話者の識別
 
 ```yaml
 # config.yaml（またはダッシュボードの設定モーダル）
@@ -474,7 +405,7 @@ voiceprint_min_utterances: 2           # ラベルの発話がこれ未満なら
 
 **プライバシー:** 声紋は生体情報。書き出さない限りデータディレクトリの外に出さず、LLM にも渡さない。音声は保存しない。ダッシュボードで人を削除すると、その人の声紋と、会議ごとの `*.voices.jsonl` に残る名前付きの埋め込みがすべて消える。`voiceprints.json` と全ての `*.voices.jsonl` を消せば全消去できる。`*.naming.jsonl` はラベル・名前・時刻だけで、声のデータは含まない。
 
-### オプション: Google Calendar 連携
+#### オプション: Google Calendar 連携
 
 Google カレンダーのスケジュールに基づいて会議セッションを自動開始・終了する。`gcal` extra が必要。認証と設定:
 
@@ -500,7 +431,7 @@ gcal_end_buffer_minutes: 1    # 予定終了の N 分後に end_meeting を送�
 
 `credentials.json` の取得方法は [docs/google-calendar-setup.md](docs/google-calendar-setup.md) を参照。
 
-### オプション: 発音フィードバック
+#### オプション: 発音フィードバック
 
 `clerk-practice` の音素レベルの発音フィードバック (英語・日本語)。
 日本語はかな (モーラ) 単位で比べるので、促音・長音の抜けや余分、拗音の分離は拾えるが、
@@ -520,64 +451,49 @@ gcal_end_buffer_minutes: 1    # 予定終了の N 分後に end_meeting を送�
 
 ## Docker
 
-Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。Linux ホストで PulseAudio / PipeWire が動いていることが前提です。
+Docker を使うと、Python や PortAudio のセットアップなしに shadow-clerk を動かせます。PulseAudio か PipeWire（PulseAudio
+互換ソケットあり。`ls /run/user/$(id -u)/pulse/native` で確かめられます）が動いている Linux ホストが前提です。
+Windows と macOS の Docker には対応していません。
+
+文字起こし、LibreTranslate や OpenAI 互換 API での翻訳、ダッシュボードは動きます。次はコンテナでは動きません。
+
+- Claude Code CLI を使うもの（イメージに入っていません）: [AI コンソール](#ai-コンソール)、
+  [Claude と会話](#claude-と会話)、`claude` での翻訳・議事録
+- Push-to-Talk（コンテナからキーボードを読めません）
+- Claude の声を会議に届ける機能
+
+コンテナはあなたのユーザーで動くので、データディレクトリに書くファイルもあなたの所有になります。マウントするフォルダーは
+先に作っておいてください。Docker に作らせると root の所有になります。
 
 ### shadow-clerk 単体
 
 ```bash
-# イメージをビルドして起動（フォアグラウンド）
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
+  --user "$(id -u):$(id -g)" \
   -p 8765:8765 \
   -v "$HOME/.local/share/shadow-clerk:/data" \
+  -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
-  -e SHADOW_CLERK_DATA_DIR=/data \
   -e PULSE_SERVER=unix:/run/pulse/native \
   shadow-clerk
 ```
 
-ダッシュボードは <http://localhost:8765> で開けます。
+ダッシュボードは <http://localhost:8765> で開けます。データディレクトリ（設定・文字起こし・翻訳・議事録）と Whisper の
+モデルのキャッシュは、ローカルインストールと共有します。
 
-### VOICEVOX 込みで docker-compose
+### docker-compose
 
-`docker-compose.yml` は shadow-clerk と [VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) をまとめて起動します。
-
-```bash
-# 起動（初回はビルドに数分かかります）
-docker compose up
-```
-
-起動後、ダッシュボードの **Settings → talk_voicevox_url** を `http://voicevox:50021` に変更するか、`data/config.yaml` に次の行を追加してください：
-
-```yaml
-talk_voicevox_url: http://voicevox:50021
-```
-
-ローカルインストール時と同じ `~/.local/share/shadow-clerk/` をマウントするため、設定・文字起こし・翻訳・要約を共有できます。
-
-#### PulseAudio ソケットのパスについて
-
-`docker-compose.yml` は `${UID}` を参照します（未設定時は `1000`）。シェルが `UID` をエクスポートしていない場合は次のように指定してください：
+`docker-compose.yml` は同じフォルダーをマウントし、[VOICEVOX Engine](https://github.com/VOICEVOX/voicevox_engine) も
+起動します（コンテナで Claude と会話が動くようになったとき用。上を参照）。`UID` と `GID` を使いますが、たいていのシェルは
+これをエクスポートしないので、一度 `.env` ファイルに書いておきます。
 
 ```bash
-UID=$(id -u) docker compose up
+mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
+printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
+docker compose up        # 初回はビルドに数分かかります
 ```
-
-または `.env` ファイルを作成しておくと毎回不要です：
-
-```
-UID=1001   # id -u の値に合わせる
-```
-
-#### PipeWire を使っている場合
-
-PipeWire の PulseAudio 互換ソケットを使います。パスを確認して `docker-compose.yml` の `volumes` と `PULSE_SERVER` を置き換えてください：
-
-```bash
-ls /run/user/$(id -u)/pulse/native   # このファイルがあれば PipeWire が PulseAudio 互換ソケットを提供中
-```
-
-ソケットが存在すれば、上記の PulseAudio 設定がそのまま動きます。
 
 #### GPU（CUDA）でより速い文字起こし
 
@@ -632,11 +548,11 @@ daemon 起動後に接続したデバイスは、一覧を更新するまでド�
 
 | 場所 | 内容 |
 |---|---|
-| ヘッダ | 状態（「文字起こし中（今日のメモ）」「会議中」「接続が切れています」。別のファイルを見ているときは押すと記録中の文字起こしを開く）、**▶ 会議を開始**（会議名・言語・AI アシスタントを1つのダイアログで）、**🌐 翻訳**、**Claude と会議**、**🗣** 認識する言語（`auto` / `ja` / `en` …。すぐ切り替わる）、[入力レベル表示](#入力レベル表示)付きの **自分の声** / **相手の声** のミュート（ミュートしても録音は止めない）、**その他 ▾**（用語集、📅 今日の予定（カレンダー連携が有効なときだけ）、PTT、音声コマンド、話す言語、会議ごとの設定、⚙ 設定、❓ 使い方、以前のダッシュボードへのリンク。PTT・音声コマンド・話す言語・リンクは **くわしく** のときだけ）、**🪟 表示 ▾**（真ん中に出すもの、まわりのパネル、文字の大きさ）、**かんたん** / **くわしく**、ライト/ダークの切り替え |
+| ヘッダ | 状態（「文字起こし中（今日のメモ）」「会議中」「接続が切れています」。別のファイルを見ているときは押すと記録中の文字起こしを開く）、**▶ 会議を開始**（会議名・言語・AI アシスタントを1つのダイアログで）、**🌐 翻訳**、**Claude と会話**、**🗣** 認識する言語（`auto` / `ja` / `en` …。すぐ切り替わる）、[入力レベル表示](#入力レベル表示)付きの **自分の声** / **相手の声** のミュート（ミュートしても録音は止めない）、**その他 ▾**（用語集、📅 今日の予定（カレンダー連携が有効なときだけ）、PTT、音声コマンド、話す言語、会議ごとの設定、⚙ 設定、❓ 使い方、以前のダッシュボードへのリンク。PTT・音声コマンド・話す言語・リンクは **くわしく** のときだけ）、**🪟 表示 ▾**（真ん中に出すもの、まわりのパネル、文字の大きさ）、**かんたん** / **くわしく**、ライト/ダークの切り替え |
 | 左ペイン: **日付** / **会議** / **🔍 検索** | 日付ごとの transcript。会議名ごとにまとめた会議ファイル（ABC順/新しい順の切り替え、会議名の変更）。キーワード・対象・年・月・日・時で transcript・翻訳・要約を横断検索し、結果を会議ごとにまとめて表示 |
 | 中央 | 開いている transcript。**🪟 表示** で 文字起こし / ＋翻訳 / 翻訳だけ / 議事録・AI のアドバイスを大きく / AI アシスタントの画面 を切り替える。日次 transcript は会話のまとまりごとに区切って表示する。クリック（範囲は Shift+クリック）で行を選び、**✂ 切り出す**（1つの会議として、または会話の切れ目で分けて。日次 transcript 全体を分けることもできる）・**👤 話した人を直す**・**📋 コピー**・**🗑 削除**。**👥 話している人に名前を付ける** でラベルに名前を付け、**📂 会議名** でファイルを既存または新しい会議名に紐付け、🗑 でファイルを削除するか会議を日次ファイルに戻す |
 | 右ペイン: **📝 議事録** / **💡 AI のアドバイス** | 議事録（コピー・再読み込み・作り直す。カレンダー由来の参加予定者を上部に表示）。**AI のアドバイス** には [AI アシスタント](#ai-コンソール)が書くアドバイスと分析が出て、アシスタントの開始・停止・切り替えもここで行う。アシスタントは同時に1つだけ動く |
-| 下部のドロワー（**くわしく** のときだけ） | 2つの [AI コンソール](#ai-コンソール)の端末（会議アシスタントと [Claude と会議](#claude-と会議)）、動作ログ、音声コマンドの応答 |
+| 下部のドロワー（**くわしく** のときだけ） | 2つの [AI コンソール](#ai-コンソール)の端末（会議アシスタントと [Claude と会話](#claude-と会話)）、動作ログ、音声コマンドの応答 |
 
 **かんたん** は多くの人が使わない機能（PTT・音声コマンド・話す言語・ファイルの削除・下部のドロワー）を隠し、**くわしく** はすべて出す。モードとテーマはブラウザが覚える。
 
@@ -655,7 +571,7 @@ PTT キーを押しながらコマンドを発話すると、ウェイクワー�
 [PTT キー押しながら] 「会議開始」 → 会議セッションが開始される
 ```
 
-キーは `config.yaml` の `voice_command_key` で決まる。デフォルトの `f23` はキーリマッパー（xremap で Menu キーを F23 に割り当てる等）と組み合わせる前提。ほかに `menu`（右 Alt の隣の Menu キー）、`ctrl_r`, `ctrl_l`, `alt_r`, `alt_l`, `shift_r`, `shift_l` を指定できる。`null` に設定すると無効化される。Windows では [Windows 固有の注意点](#windows-固有の注意点) も参照。
+キーは `config.yaml` の `voice_command_key` で決まる。デフォルトの `f23` はキーリマッパー（xremap で Menu キーを F23 に割り当てる等）と組み合わせる前提。ほかに `menu`（右 Alt の隣の Menu キー）、`ctrl_r`, `ctrl_l`, `alt_r`, `alt_l`, `shift_r`, `shift_l` を指定できる。`null` に設定すると無効化される。Windows と macOS のキーボードは [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#2-インストールしたあとに)・[macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#2-インストールしたあとに) のセットアップガイドの手順 2 を、Linux で Push-to-Talk に要る `input` グループは [Linux のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#2-インストールしたあとに) を参照。
 
 #### プレフィックス方式（フォールバック）
 
@@ -819,7 +735,7 @@ libretranslate_api_key: null   # サーバーが要求する場合
 
 中間パネルは1秒以下のレスポンスが前提なので、`libretranslate`(ローカル)が最も推奨、`api` も高速モデルなら可。確定 transcript の翻訳は `translation_provider` を使い、ここの設定の影響は受けない。
 
-### Claude と会議
+### Claude と会話
 
 talk mode では、議題について Claude と声で議論できます。Claude は質問や応答を音声合成で話し、
 あなたの発言はこれまでどおり文字起こしされます。両方が transcript に残る（Claude の発言は
@@ -839,8 +755,8 @@ talk mode では、議題について Claude と声で議論できます。Claud
   talk mode の開始時に、VOICEVOX が読み誤る語（同梱の `voicevox_dict.tsv`）をエンジンのユーザー辞書に足します。同じ語が登録済みなら触りません。
 - ヘッドホン。talk mode 中は monitor 側を文字起こししないので、Claude 自身の声が `[相手]` 行として戻ってくることはありません。
 
-ダッシュボードのヘッダの **Claude と会議** を押し、議題を入れて（空でも可）persona を選び、開始します。**モード** の select で、保存したモードの値をまとめて入れられます。**自由に話す** のほか、最初から **英語の練習**・**Japanese Lesson**・**会議の振り返り** があり、自分で保存したモードと同じく削除できます。**スキル** を選ぶと、Claude は最初にそのスキル（`clerk-practice`・`clerk-conversation-retrospective`・`voicevox-sing`）に切り替え、議題をそのスキルへの希望として扱います。同じモーダルの **声の設定** で、VOICEVOX の話者と話速・音高・抑揚・音量を試聴しながら変えられます。変更は次の文から反映されます。モードを選んでいるときは **保存先** で、デフォルトの声にするか、そのモードだけの声にするかを選べます。声を持つモードは、その会話の間ずっとその声で話します。**モードの声を外す** でデフォルトに戻ります。**用語集を使う** を外すと、その会話では用語集による文字起こしの置き換えをせず、Claude も用語集を読みません（語学の練習など、用語集が要らない会話向け。プリセットにも保存されます）。**早めに返す**（既定でオン）は、確定前の文字起こしから返事を組み立てて早く返します。聞き違えて答えることがあるので、外すと確定行を待ってから返します。
-既定では、Claude は2つ目の AI コンソール（下部のドロワーの **Claude と会議 の画面**）で `clerk-talk` スキルとして動きます。
+ダッシュボードのヘッダの **Claude と会話** を押し、議題を入れて（空でも可）persona を選び、開始します。**モード** の select で、保存したモードの値をまとめて入れられます。**自由に話す** のほか、最初から **英語の練習**・**Japanese Lesson**・**会議の振り返り** があり、自分で保存したモードと同じく削除できます。**スキル** を選ぶと、Claude は最初にそのスキル（`clerk-practice`・`clerk-conversation-retrospective`・`voicevox-sing`）に切り替え、議題をそのスキルへの希望として扱います。同じモーダルの **声の設定** で、VOICEVOX の話者と話速・音高・抑揚・音量を試聴しながら変えられます。変更は次の文から反映されます。モードを選んでいるときは **保存先** で、デフォルトの声にするか、そのモードだけの声にするかを選べます。声を持つモードは、その会話の間ずっとその声で話します。**モードの声を外す** でデフォルトに戻ります。**用語集を使う** を外すと、その会話では用語集による文字起こしの置き換えをせず、Claude も用語集を読みません（語学の練習など、用語集が要らない会話向け。プリセットにも保存されます）。**早めに返す**（既定でオン）は、確定前の文字起こしから返事を組み立てて早く返します。聞き違えて答えることがあるので、外すと確定行を待ってから返します。
+既定では、Claude は2つ目の AI コンソール（下部のドロワーの **Claude と会話 の画面**）で `clerk-talk` スキルとして動きます。
 ファイル編集やコマンドの実行も、通常の許可確認つきで行えます。会議アシスタントは **AI アシスタントの画面** で
 そのまま動かせます。`talk_engine: headless` にすると、裏で動く `claude -p` に切り替わります。少し速く
 応答しますが、許可を確認できないので、使えるのは `talk_allowed_tools` のツールだけです。スキルは
@@ -849,30 +765,13 @@ talk mode では、議題について Claude と声で議論できます。Claud
 それでも Claude Code が確認してきたら一度許可するか、同じ規則を Claude Code の設定に足してください。
 [ブラウザ拡張](#ブラウザのスクリーンショット)で撮った画面は、会話中にバックグラウンドのサブエージェントが見て、「ここの枠」のような発言に付き合えるようにします。
 
-**Claude の声を会議に届ける（Linux・PipeWire）。** 開始モーダルの **Claude の声を届ける先** で会議アプリを選びます。
-shadow-clerk は名前付きの PipeWire ストリームから読み上げ、`pw-link` でそのアプリのマイク入力につなぐので、
-相手には自分のマイクの音と一緒に Claude の声が届き、自分にもヘッドセットから聞こえます。会議アプリがマイクを
-開き直しても、自動でつなぎ直します。会議アプリで自分をミュートすると Claude の声も届きません（同じ入力に
-入るため）。`pw-dump`・`pw-link`・`pw-cat` が必要です。届ける先を選ぶと再生は PipeWire のデフォルト出力に出るため、
-`talk_output_devices` は使われません。
+**Claude の声を会議に届ける。** 開始モーダルの **Claude の声を届ける先** で届ける先を選ぶと、相手には自分のマイクの音と
+一緒に Claude の声が届き、自分にもヘッドセットから聞こえます。会議アプリで自分をミュートすると Claude の声も届きません
+（同じ入力に入るため）。候補に並ぶものと必要な設定は OS で違います。
 
-**Claude の声を会議に届ける（macOS）。** macOS ではほかのアプリの録音ストリームにつなげないため、届ける先の候補は
-出力デバイスになります。2つ目の仮想デバイス（BlackHole 16ch など）を会議アプリのマイクにし、LadioCast などの無料アプリで
-自分のマイクの音もそこに流して、**Claude の声を届ける先** でそのデバイスを選びます。Core Audio は同じデバイスに鳴った
-複数のアプリの音を足し合わせるので、相手には両方が届きます。Claude の声は自分が聞く `talk_output_devices`（空なら
-システムの出力）にも鳴ります。手順は [macOS セットアップの手順 6](docs/macos-setup.ja.md#手順-6任意-claude-を会議に参加させる)
-にあります。
-
-**Claude の声を会議に届ける（Windows）。** Windows も同じ考え方で、無料の [VB-CABLE](https://vb-audio.com/Cable/) を
-仮想デバイスに使います。Claude の声を **CABLE Input** に鳴らし、会議アプリのマイクを **CABLE Output** にし、
-自分のマイクで **このデバイスを聴く**（再生先を **CABLE Input** に）を有効にして、両方がそこに届くようにします。
-Windows は同じデバイスに鳴った音を足し合わせるので、自分の声と Claude の声の両方が会議に届きます。「このデバイスを聴く」を
-通すと自分の声が少し遅れて届きます。手順は
-[Windows セットアップのオプション節](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#オプションclaude-を会議に参加させる)
-にあります。
-
-既定の再生デバイスは CABLE Input ではなくヘッドセットのままにしてください。モニターは既定の再生デバイスを録り、
-Claude の声も自分が聞くためにそこ（または `talk_output_devices`）に鳴ります。ほかの環境では選べません。
+- **Linux**: いま録音している会議アプリ。PipeWire でそのアプリのマイク入力につなぐ。[Linux のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#claude-を会議に参加させる)
+- **Windows**: 出力デバイス。VB-CABLE の **CABLE Input** を選ぶ。[Windows のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#claude-を会議に参加させる)
+- **macOS**: 出力デバイス。**BlackHole 16ch** を選ぶ。[macOS のセットアップ](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#claude-を会議に参加させる)
 
 会議アプリを選んでいる間は、相手の発言も `[相手]` として文字起こしされるので、Claude は相手の話も追えます。
 Claude の声は手元のヘッドセットにも鳴るため monitor にも入りますが、読み上げと時間が重なる行
@@ -981,7 +880,7 @@ clerk-util summarize 20260425 --mode full          # 日付指定
 
 ダッシュボードの **AI アシスタントの画面**（下部のドロワー、または **🪟 表示 ▾** で中央）で、AI アシスタント（`claude` または `codex`）を PTY 上で動かし、会議の文字起こしを監視させて生成物を書かせることができる。
 
-- **スキルの導入**: アシスタントは同梱スキル（`clerk-meeting-helper`。[Claude と会議](#claude-と会議)用の `clerk-talk`・`clerk-practice`・`voicevox-sing` も一緒に入る）を使う。エージェント側のスキルディレクトリへコピーする必要がある。`clerk-daemon` は起動時に、`~/.claude/skills` と `~/.agents/skills` にまだスキルが無ければ自動で配る（`~/.claude` / `~/.agents` がある＝その CLI が入っている場合だけ。古い版は更新ダイアログに任せる）。コマンドからでも同じことができる:
+- **スキルの導入**: アシスタントは同梱スキル（`clerk-meeting-helper`。[Claude と会話](#claude-と会話)用の `clerk-talk`・`clerk-practice`・`voicevox-sing` も一緒に入る）を使う。エージェント側のスキルディレクトリへコピーする必要がある。`clerk-daemon` は起動時に、`~/.claude/skills` と `~/.agents/skills` にまだスキルが無ければ自動で配る（`~/.claude` / `~/.agents` がある＝その CLI が入っている場合だけ。古い版は更新ダイアログに任せる）。コマンドからでも同じことができる:
 
   ```bash
   clerk-util install-skill                        # ~/.claude/skills/   (Claude Code)
@@ -1076,7 +975,7 @@ gui_scale: 0                  # `clerk-util gui` の表示倍率。0 はコン�
 ui_language: ja               # UI言語 (ja/en) — ダッシュボード・ターミナル出力・LLMプロンプト
 ```
 
-機能ごとのキーはその機能の節にある: [ASR モデル](#オプション-asr-モデル)、[翻訳・要約のプロバイダ](#翻訳要約のプロバイダ)、[話者分離](#オプション-話者分離)、[Google Calendar](#オプション-google-calendar-連携)、[誤字訂正](#オプション-誤字訂正翻訳前補正)、[聞き間違いの目印](#オプション-聞き間違いの目印)、[Claude と会議](#claude-と会議)（`talk_*`）。ほかにダッシュボードが自分用に使うキー（`welcome_dismissed`, `skill_update_dismissed_version`, `skill_install_targets`）もこのファイルに入るが、手で編集する必要はない。
+機能ごとのキーはその機能の節にある: [ASR モデル](#オプション-asr-モデル)、[翻訳・要約のプロバイダ](#翻訳要約のプロバイダ)、[話者分離](#オプション-話者分離)、[Google Calendar](#オプション-google-calendar-連携)、[誤字訂正](#オプション-誤字訂正翻訳前補正)、[聞き間違いの目印](#オプション-聞き間違いの目印)、[Claude と会話](#claude-と会話)（`talk_*`）。ほかにダッシュボードが自分用に使うキー（`welcome_dismissed`, `skill_update_dismissed_version`, `skill_install_targets`）もこのファイルに入るが、手で編集する必要はない。
 
 コマンドラインから（またはダッシュボードの **その他 ▾ → ⚙ 設定** から）設定を操作:
 
@@ -1129,39 +1028,16 @@ clerk-util write-config-value auto_translate true     # 自動翻訳を有効化
 
 ## トラブルシューティング
 
+OS によって違う問題（デバイス、権限、仮想オーディオデバイス）は、各セットアップガイドのトラブルシューティングにある:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#トラブルシューティング)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#トラブルシューティング)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#トラブルシューティング)
+
 ### デバイスが見つからない
 
-```bash
-# デバイス一覧を確認
-clerk-daemon --list-devices
-
-# PipeWire: ステータス確認
-wpctl status
-
-# PulseAudio: ソース一覧
-pactl list short sources
-```
-
-### モニターソース（システム音声）が検出されない
-
-PipeWire 環境では `wpctl status` で sink（出力）デバイスを確認する。
-PulseAudio 環境では `pactl list short sources` で `.monitor` を含むソースを確認する。
-
-見つかったら、ダッシュボードの設定の **スピーカー（モニター）** で名前を選ぶ（`monitor_device`。[音声デバイスの選択](#音声デバイスの選択)参照）。
-
-### PortAudio エラー
-
-`libportaudio2` がインストールされているか確認:
-
-```bash
-dpkg -l | grep portaudio
-```
-
-`PortAudioError: Error initializing PortAudio: ... PulseAudio_Initialize: Can't connect to server` と表示される場合、PulseAudio 互換サービスがクラッシュしている可能性がある。PipeWire 環境では `pipewire-pulse` を再起動する:
-
-```bash
-systemctl --user restart pipewire-pulse
-```
+`clerk-daemon --list-devices` で、shadow-clerk から見えているデバイスの一覧が出る。マイクとスピーカー（モニター）は
+ダッシュボードの設定で名前を選ぶ（[音声デバイスの選択](#音声デバイスの選択)参照）。一覧にデバイスが無いときは、上の OS 別のガイドを見る。
 
 ### 文字起こしが遅い
 

@@ -265,6 +265,14 @@ class PipeWireBackend(AudioBackend):
         _capture_pcm_stream(cmd, "PipeWire", audio_queue, stop_event, level)
 
 
+def pick_monitor_source(sources: str, default_sink: str) -> str | None:
+    """`pactl list short sources` の出力から、デフォルト Sink のモニター（無ければ最初のモニター）を選ぶ"""
+    monitors = [parts[1] for line in sources.splitlines()
+                if len(parts := line.split("\t")) >= 2 and parts[1].endswith(".monitor")]
+    preferred = f"{default_sink}.monitor"
+    return preferred if preferred in monitors else next(iter(monitors), None)
+
+
 class PulseAudioBackend(AudioBackend):
     """PulseAudio バックエンド"""
 
@@ -273,19 +281,17 @@ class PulseAudioBackend(AudioBackend):
         return shutil.which("pactl") is not None
 
     def detect_monitor_source(self) -> str | None:
+        """デフォルト Sink のモニターを返す。取れなければ最初のモニター
+
+        一覧の先頭は使っていない出力（HDMI など）のことが多く、そのモニターは無音
+        """
+        def pactl(*args: str) -> str:
+            return subprocess.run(["pactl", *args], capture_output=True, text=True, encoding="utf-8",
+                                  timeout=IPC_TIMEOUT_SEC).stdout
         try:
-            result = subprocess.run(
-                ["pactl", "list", "short", "sources"],
-                capture_output=True, text=True, encoding="utf-8", timeout=IPC_TIMEOUT_SEC,
-            )
-            for line in result.stdout.splitlines():
-                if ".monitor" in line:
-                    parts = line.split("\t")
-                    if len(parts) >= 2:
-                        return parts[1]
+            return pick_monitor_source(pactl("list", "short", "sources"), pactl("get-default-sink").strip())
         except (subprocess.TimeoutExpired, FileNotFoundError):
-            pass
-        return None
+            return None
 
     def list_devices(self) -> None:
         print(t("rec.pulseaudio_sources"))

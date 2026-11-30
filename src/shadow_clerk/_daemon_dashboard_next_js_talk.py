@@ -1,4 +1,4 @@
-"""Shadow-clerk daemon: /next ダッシュボード JavaScript — Claude と会議（開始モーダル・ヘッダのボタン・会議中の帯）
+"""Shadow-clerk daemon: /next ダッシュボード JavaScript — Claude と会話（開始モーダル・ヘッダのボタン・会議中の帯）
 
 開始モーダルは /next の見た目で描くが、入力欄は現行と同じ id（talkTopic・talkRoute ほか）にして、
 流用する現行の _JS_TEMPLATE_TALK（togTalk・startTalk・talkPost・モードの保存と削除・ペルソナ・声の設定）がそのまま読み書きする。
@@ -8,7 +8,7 @@ POST /api/talk-mode の本文は現行の startTalk が作るので、現行と�
 from __future__ import annotations
 
 _NEXT_JS_TALK = r"""
-/* --- Claude と会議 --- */
+/* --- Claude と会話 --- */
 let nxTalkMode=null;      // 選んだモード: '' は自由に話す、名前は保存したモード、null はまだ選んでいない
 let nxTalkDefaults=null;  // 開いたときの値。モードを選ぶたびにここへ戻してから、そのモードの値を入れる
 let nxTalkBusy=false;
@@ -107,7 +107,7 @@ async function nxOpenTalk(){
   nxTalkDefaults=nxTalkSnap();
   nxRenderTalkModal();
 }
-/* 始まったら、会話の出る記録中のファイルを中央に、くわしく表示ならドロワーの Claude と会議 の画面を開く */
+/* 始まったら、会話の出る記録中のファイルを中央に、くわしく表示ならドロワーの Claude と会話 の画面を開く */
 async function nxStartTalk(){
   if(nxTalkMode===null||nxTalkBusy)return;
   nxTalkBusy=true;nxRenderTalkModal();

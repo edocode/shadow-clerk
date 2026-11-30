@@ -400,7 +400,7 @@ main { container-type:inline-size; }
 @media (max-width:700px) { .cfg-b { flex-direction:column; } .cfg-list { width:auto; max-height:40%; border-right:none;
   border-bottom:1px solid var(--line); } .cfg-row { grid-template-columns:1fr; gap:4px; } }
 
-/* Claude と会議。#talkModal・#talkPresetModal は流用する現行の JS が open クラスで開閉する */
+/* Claude と会話。#talkModal・#talkPresetModal は流用する現行の JS が open クラスで開閉する */
 .tbtn.talk.on { background:rgba(192,132,252,.16); border-color:var(--claude); }
 .tbtn.talk.on .sw { background:var(--claude); }
 .banner.talk { border:1px solid var(--claude); background:rgba(192,132,252,.10); }

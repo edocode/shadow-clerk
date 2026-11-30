@@ -2,11 +2,11 @@
 
 [English](macos-setup.md)
 
-macOS で shadow-clerk を使い、**自分の声（マイク）** と **相手の声（会議アプリの音）** の両方を文字起こしするための手順です。
+macOS で shadow-clerk を使い、**自分の声（マイク）** と **相手の声（会議アプリの音）** の両方を文字起こしするための、macOS 固有の手順です。shadow-clerk 本体のインストールは README の [セットアップ](../README.ja.md#セットアップ) の手順 2 にあり、どこで README に移って戻ってくるかはこのガイドの中で示します。
 
 ## しくみ
 
-macOS には「他のアプリが鳴らしている音を録る」機能がありません。そこで **BlackHole** という仮想オーディオデバイスを入れ、Mac の音をイヤホン（スピーカー）と BlackHole の両方に流します。shadow-clerk は BlackHole を「相手の声」として録ります。
+macOS には「他のアプリが鳴らしている音を録る」機能がありません。そこで **BlackHole** という仮想オーディオデバイスを入れ、Mac の音をイヤホン（スピーカー）と BlackHole の両方に流します。shadow-clerk は BlackHole を「相手の声」として録ります。それ以外の仮想ドライバも、`monitor_device` にデバイス名を書けば使えます。
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,9 @@ flowchart LR
 
 「複数出力装置」は、1 つの音を複数の装置に同時に流すための macOS の機能です。
 
-## 手順 1: 必要なソフトを入れる
+## 1. インストールの前に
+
+### 必要なソフトを入れる
 
 ターミナルで順に実行します。
 
@@ -31,7 +33,7 @@ xcode-select --install
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 #    最後に表示される「Next steps」の 2 行を実行して brew を使えるようにする
 
-# 3. uv と Python
+# 3. uv と Python（OS 付属の Python 3.9 は古くて使えない）
 curl -LsSf https://astral.sh/uv/install.sh | sh
 #    ここでターミナルのウィンドウを開き直す
 uv python install 3.13
@@ -43,7 +45,9 @@ brew install blackhole-2ch
 sudo killall coreaudiod
 ```
 
-## 手順 2: 複数出力装置を作る
+shadow-clerk 自体にシステムパッケージは要りません（`sounddevice` のホイールに PortAudio が入っています）。
+
+### 複数出力装置を作る
 
 1. **Audio MIDI 設定** を開く。システム設定の項目ではなく、**アプリケーション → ユーティリティ** にある別のアプリです（Spotlight で「Audio MIDI」と入力しても開けます）
 2. 左の一覧に **BlackHole 2ch** があることを確認し、左下の **＋**（①）→ **複数出力装置を作成** を選ぶ
@@ -62,7 +66,7 @@ sudo killall coreaudiod
 
 > 古い macOS では「プライマリ装置」は「主装置」、「音ずれ補正」は「ドリフト補正」と表示されます。
 
-## 手順 3: 出力と入力を選ぶ
+### 出力と入力を選ぶ
 
 Audio MIDI 設定の左の一覧で、次の 2 つを右クリックします。
 
@@ -75,7 +79,7 @@ BlackHole を入れた直後は、macOS が **入力を BlackHole に切り替�
 
 複数出力装置を使っている間は **キーボードの音量キーが効きません**。音量は Audio MIDI 設定で装置ごとに調整します。
 
-## 手順 4: イヤホンを使う場合
+### イヤホンを使う場合
 
 会議では **イヤホン（ヘッドホン）を推奨** します。スピーカーだと相手の声をマイクが拾い、「自分」の欄にも同じ発言が入ってしまいます。
 
@@ -94,19 +98,22 @@ BlackHole を入れた直後は、macOS が **入力を BlackHole に切り替�
 
 スピーカーとイヤホンを行き来するなら、複数出力装置を 2 つ作っておくと切り替えが楽です（「スピーカー + BlackHole」と「イヤホン + BlackHole」）。名前をダブルクリックすると、分かりやすい名前に変えられます。
 
-## 手順 5: shadow-clerk を入れて起動する
+次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#linuxmacos)。Whisper は CPU で動きます。
+
+## 2. インストールしたあとに
+
+デバイスを確かめます。
 
 ```bash
-uv tool install shadow-clerk
 clerk-daemon --list-devices
 ```
 
-`--list-devices` の最後に `[自動検出] sounddevice monitor: device #<番号>` と出れば、BlackHole を相手の声として使う準備ができています。
+最後に `[自動検出] sounddevice monitor: device #<番号>` と出れば、BlackHole を相手の声として使う準備ができています。
 
-`~/.local/share/shadow-clerk/config.yaml` に次の 1 行を足します。Mac のキーボードには既定の Push-to-Talk キー（`f23`）が無いためです。
+`~/.local/share/shadow-clerk/config.yaml`（データディレクトリは Linux と同じ）に次の 1 行を足します。Mac のキーボードには、既定の Push-to-Talk キーの `f23` も Menu キーも無いためです。
 
 ```yaml
-voice_command_key: alt_r   # 右 Option キー。Push-to-Talk を使わないなら null
+voice_command_key: alt_r   # 右 Option キー。ほかの修飾キー、f13〜f20、Push-to-Talk を使わないなら null
 ```
 
 起動してダッシュボード <http://localhost:8765> を開きます。
@@ -123,9 +130,11 @@ clerk-daemon
 | アクセシビリティ・入力監視 | Push-to-Talk を使うとき |
 | 画面収録 | ブラウザ拡張で画面全体のスクリーンショットを撮るとき |
 
-## 手順 6（任意）: Claude を会議に参加させる
+## 3. 機能ごとの設定
 
-「Claude と会議」の声を、会議のほかの参加者にも届けます。会議アプリのマイクを仮想デバイス **BlackHole 16ch** にし、そこにあなたのマイクの音と Claude の声の両方を流します。macOS は同じ出力デバイスに鳴った複数のアプリの音を足し合わせるので、相手には両方が聞こえます。
+### Claude を会議に参加させる
+
+「Claude と会話」の声を、会議のほかの参加者にも届けます。会議アプリのマイクを仮想デバイス **BlackHole 16ch** にし、そこにあなたのマイクの音と Claude の声の両方を流します。macOS は同じ出力デバイスに鳴った複数のアプリの音を足し合わせるので、相手には両方が聞こえます。
 
 1. BlackHole 16ch と、マイクの音を別のデバイスに流す無料アプリ LadioCast（App Store）を入れます。
 
@@ -144,7 +153,7 @@ clerk-daemon
 
    ![LadioCast で入力 1 をマイク、出力 メインを BlackHole 16ch にした画面](images/macos_04_ladiocast.png)
 3. 会議アプリのマイクを **BlackHole 16ch** にします。スピーカーは今までどおり **複数出力装置** のままにします。
-4. ダッシュボードの **Claude と会議** の **Claude の声を届ける先** で **BlackHole 16ch** を選んで開始します。
+4. ダッシュボードの **Claude と会話** の **Claude の声を届ける先** で **BlackHole 16ch** を選んで開始します。
 
 Claude の声は BlackHole 16ch と、あなたが聞いている出力（`talk_output_devices`、空ならシステムの出力）の両方に鳴ります。相手の発言は今までどおり `[相手]` として文字起こしされ、Claude はそれを読んで話します。相手が話している間は話し終えるまで待ちます。
 
@@ -152,7 +161,11 @@ Claude の声は BlackHole 16ch と、あなたが聞いている出力（`talk_
 - **システムの入力は MacBook Air のマイクのまま**: BlackHole 16ch にすると、Claude の声が `[自分]` として文字起こしされます。
 - **ミュートすると Claude の声も止まる**: 会議アプリで自分をミュートすると、Claude の声も届きません。同じ入力を通るためです。
 
-## 困ったとき
+### その他の注意点
+
+- **Docker**: 非対応（イメージは Linux の PulseAudio ソケットを前提にしています）。
+
+## トラブルシューティング
 
 | 症状 | 原因と対処 |
 |------|------------|
