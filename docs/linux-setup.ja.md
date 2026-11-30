@@ -17,6 +17,8 @@ flowchart LR
 
 ## 1. インストールの前に
 
+**Docker で動かす場合**、要るのは Docker 本体と、動いている PipeWire か PulseAudio だけなので、この手順の残りは飛ばしてください。イメージに Python と PortAudio が入っていて、ホストの PulseAudio ソケット経由で録音します。[README → Docker（Linux）](../README.ja.md#dockerlinux) を参照してください。
+
 PortAudio（`sounddevice` パッケージが使う）と uv を入れます。Debian/Ubuntu では:
 
 ```bash
@@ -29,8 +31,6 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 PipeWire（`wpctl status`）か PulseAudio（`pactl info`）が動いていることを確かめます。どちらでも動きますが、主な開発環境は PipeWire です。
 
 次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#linuxmacos)。
-
-代わりに Docker で動かすなら、要るのは Docker 本体と、動いている PipeWire か PulseAudio だけです。イメージに Python と PortAudio が入っていて、ホストの PulseAudio ソケット経由で録音します。[README → Docker（Linux）](../README.ja.md#dockerlinux) を参照してください。
 
 ## 2. インストールしたあとに
 

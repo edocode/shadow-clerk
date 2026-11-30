@@ -79,6 +79,12 @@ See the [Feature Tour](https://github.com/edocode/shadow-clerk/blob/main/docs/fe
 
 Each OS has a setup guide for its own parts. The steps below link to the right section of it.
 
+### Docker (Linux)
+
+On a Linux host with PulseAudio or PipeWire, Docker can replace steps 1 and 2 below: the image brings Python and
+PortAudio, and docker-compose can start VOICEVOX for [Talk with Claude](#talk-with-claude) too. See [Docker](#docker).
+Docker is not supported on Windows or macOS.
+
 ### 1. Before you install
 
 Install the prerequisites for your OS (uv, and PortAudio on Linux; BlackHole and a Multi-Output Device on macOS):
@@ -122,12 +128,6 @@ Why `--python` and `--with` are explicit:
 - **`--python 3.13` (uv-managed Python)**: Microsoft Store Python runs in an AppContainer sandbox that redirects `%APPDATA%\shadow-clerk` to `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\`. The package id changes when the Python minor version is upgraded, silently moving the data directory and orphaning existing transcripts/config. uv-managed Python avoids the sandbox. Daemon startup also logs a WARNING when Store Python is detected.
 - **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
 - **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
-
-#### Docker (Linux)
-
-On a Linux host with PulseAudio or PipeWire, Docker can replace steps 1 and 2: the image brings Python and
-PortAudio, and docker-compose can start VOICEVOX for [Talk with Claude](#talk-with-claude) too. See [Docker](#docker).
-Docker is not supported on Windows or macOS.
 
 #### Extras
 

@@ -17,6 +17,8 @@ flowchart LR
 
 ## 1. Before you install
 
+**Using Docker?** You only need Docker itself and a running PipeWire or PulseAudio, so skip the rest of this step: the image brings Python and PortAudio and records through the host's PulseAudio socket. See [README → Docker (Linux)](../README.md#docker-linux).
+
 Install PortAudio (the `sounddevice` package needs it) and uv. On Debian/Ubuntu:
 
 ```bash
@@ -29,8 +31,6 @@ On other distributions install the PortAudio package (`portaudio` on Fedora and 
 Check that PipeWire (`wpctl status`) or PulseAudio (`pactl info`) is running. Either works; PipeWire is the primary development target.
 
 Next, install shadow-clerk: [README → 2. Install](../README.md#linux-and-macos).
-
-To run it in Docker instead, you only need Docker itself and a running PipeWire or PulseAudio; the image brings Python and PortAudio and records through the host's PulseAudio socket. See [README → Docker (Linux)](../README.md#docker-linux).
 
 ## 2. After installing
 
