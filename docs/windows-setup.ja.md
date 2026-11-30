@@ -64,7 +64,7 @@ foreach ($s in @(@("Shadow Clerk", "start -d"), @("Shadow Clerk (stop)", "stop")
 
 ### Claude を会議に参加させる
 
-「Claude と会議」で話す Claude の声を、相手にも届けます。無料の仮想オーディオケーブル [VB-CABLE](https://vb-audio.com/Cable/) を使い、Windows は 1 つのデバイスに複数アプリが流す音を足し合わせる（macOS の Core Audio と同じ考え方）ので、会議アプリのマイク（**CABLE Output**）には自分のマイクと Claude の声（**CABLE Input** に流す）の両方が届きます。
+「Claude と会話」で話す Claude の声を、相手にも届けます。無料の仮想オーディオケーブル [VB-CABLE](https://vb-audio.com/Cable/) を使い、Windows は 1 つのデバイスに複数アプリが流す音を足し合わせる（macOS の Core Audio と同じ考え方）ので、会議アプリのマイク（**CABLE Output**）には自分のマイクと Claude の声（**CABLE Input** に流す）の両方が届きます。
 
 1. VB-CABLE をインストールして **Windows を再起動**します（ドライバなので再起動しないと認識されません）。これで再生デバイス **CABLE Input** と録音デバイス **CABLE Output** が追加されます。
 
@@ -76,7 +76,7 @@ foreach ($s in @(@("Shadow Clerk", "start -d"), @("Shadow Clerk (stop)", "stop")
    ![マイクのプロパティの「聴く」タブ。「このデバイスを聴く」にチェックが入り、再生先が CABLE Input になっている](images/windows_01_listen_tab.png)
 
    Windows は 1 つのデバイスに流れる音をすべて足し合わせるので、自分の声と Claude の声の両方が会議に届きます。自分の声には少し遅延が乗ります。
-4. ダッシュボードの **Claude と会議** で、**Claude の声を届ける先** に **CABLE Input** を選んで開始します。
+4. ダッシュボードの **Claude と会話** で、**Claude の声を届ける先** に **CABLE Input** を選んで開始します。
 
 Claude の声は CABLE Input と、自分が聞く出力（`talk_output_devices`、空なら既定出力）の両方に鳴ります。相手の発言は引き続き `[相手]` として文字起こしされ、Claude はそれを読んで会話についていきます。
 

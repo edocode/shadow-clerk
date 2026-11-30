@@ -170,7 +170,7 @@ This is all you need for transcription. For translation and minutes, pick a prov
 
 ### 4. Optional features
 
-Some features need OS-specific settings, such as letting Claude join a meeting from [Talk with Claude](#talk-with-claude):
+Some features need OS-specific settings, such as sending the voice of [Talk with Claude](#talk-with-claude) to a meeting so Claude joins it:
 
 - [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#3-feature-specific-settings)
 - [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#3-feature-specific-settings)
