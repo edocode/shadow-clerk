@@ -28,7 +28,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 PipeWire（`wpctl status`）か PulseAudio（`pactl info`）が動いていることを確かめます。どちらでも動きますが、主な開発環境は PipeWire です。
 
-次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#2-インストール)。
+次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#linuxmacos)。
 
 ## 2. インストールしたあとに
 

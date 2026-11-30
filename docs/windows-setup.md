@@ -30,7 +30,7 @@ If `winget` is not found, install **App Installer** from the Microsoft Store, or
 
 Close and reopen PowerShell so the new `PATH` takes effect, then check with `uv --version` and `git --version`. No system package is needed: the `sounddevice` wheel ships PortAudio.
 
-Next, install shadow-clerk with the Windows command: [README → 2. Install](../README.md#2-install).
+Next, install shadow-clerk with the Windows command: [README → 2. Install](../README.md#windows).
 
 ## 2. After installing
 

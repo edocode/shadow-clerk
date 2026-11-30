@@ -89,7 +89,9 @@ OS ごとの事前準備をする（uv。Linux は PortAudio、macOS は BlackHo
 
 ### 2. インストール
 
-PyPI から、使いたい extra を付けて入れる:
+PyPI から、使いたい [extra](#extra-一覧) を付けて入れる。コマンドは OS で違う。
+
+#### Linux・macOS
 
 ```bash
 uv tool install shadow-clerk                        # 文字起こしだけ
@@ -99,9 +101,33 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
   --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"
 ```
 
+別の方法: `pipx install shadow-clerk` や venv 内で `pip install shadow-clerk` でも可。
+
+#### Windows
+
+PowerShell で実行する:
+
+```powershell
+uv python install 3.13
+uv tool install --python 3.13 --with PyAudioWPatch shadow-clerk                        # 文字起こしだけ
+uv tool install --python 3.13 --with PyAudioWPatch "shadow-clerk[gcal,diarization]"    # extra を付ける
+# ReazonSpeech とほとんどの extra（ReazonSpeech には sherpa-onnx も要る）:
+uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
+# ツールの置き場所 (%USERPROFILE%\.local\bin) を PATH に追加し、PowerShell を開き直す:
+uv tool update-shell
+```
+
+`--python` と `--with` を明示する理由:
+
+- **`--python 3.13`(uv 管理 Python)**: Microsoft Store 版 Python は AppContainer サンドボックスで動作し、`%APPDATA%\shadow-clerk` への書き込みが `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\` にリダイレクトされる。Python マイナーバージョン更新で package id が変わるとデータディレクトリが別パスに移り、過去の transcript/config が「消えた」状態になる。uv 管理 Python はサンドボックス外で動くので回避できる。daemon 起動時に Store Python を検知すると WARNING を出す。
+- **`--with PyAudioWPatch`**: WASAPI ループバックモニターキャプチャに [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) を使用。`pyproject.toml` で Windows 限定 dep として宣言してあるが、uv のバージョンによって local editable install から PEP 508 marker を確実に解決しない場合があるため明示するのが安全。
+- **`--with sherpa-onnx`**(ReazonSpeech 利用時のみ): 同様の理由。Windows wheel(`onnxruntime.dll` 同梱)を確実に選ばせ、Linux wheel が誤って入って `libonnxruntime.so` が見つからなくなる事故を防ぐ。
+
+#### extra 一覧
+
 | extra | 加わるもの |
 |---|---|
-| `reazonspeech` | 日本語 ASR の [ReazonSpeech k2](#オプション-asr-モデル)（上の `--with` も付ける） |
+| `reazonspeech` | 日本語 ASR の [ReazonSpeech k2](#オプション-asr-モデル)（コマンドにある `--with` も付ける） |
 | `moonshine` | [Moonshine Voice](#オプション-asr-モデル) |
 | `spell-check` | LibreTranslate の前の[誤字訂正](#オプション-誤字訂正翻訳前補正) |
 | `diarization` | [話者分離](#オプション-話者分離) |
@@ -113,21 +139,6 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
 > **注意:** `uv tool install` はツールごとに1つの環境を管理します。異なる extras で再インストールする場合は `--force` を付けてください。`--force` なしでは「already installed」と表示され、extra が追加されません。指定した extras のみが含まれ、以前の extras は削除されます。
 
 > **`reazonspeech-k2-asr` を `--with` で別途指定する理由:** `reazonspeech-k2-asr` は PyPI ではなく Git のみで配布されており、PyPI のメタデータには直接 URL 参照を書けないため `reazonspeech` extra に含められない。ReazonSpeech k2 を使う場合は常に `--with` で追加すること。
-
-別の方法: `pipx install shadow-clerk` や venv 内で `pip install shadow-clerk` でも可。
-
-**Windows。** 代わりに次のコマンドを使う（PowerShell で実行）:
-
-```powershell
-uv python install 3.13
-uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
-# ツールの置き場所 (%USERPROFILE%\.local\bin) を PATH に追加し、PowerShell を開き直す:
-uv tool update-shell
-```
-
-- **`--python 3.13`(uv 管理 Python)**: Microsoft Store 版 Python は AppContainer サンドボックスで動作し、`%APPDATA%\shadow-clerk` への書き込みが `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\` にリダイレクトされる。Python マイナーバージョン更新で package id が変わるとデータディレクトリが別パスに移り、過去の transcript/config が「消えた」状態になる。uv 管理 Python はサンドボックス外で動くので回避できる。daemon 起動時に Store Python を検知すると WARNING を出す。
-- **`--with PyAudioWPatch`**: WASAPI ループバックモニターキャプチャに [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch) を使用。`pyproject.toml` で Windows 限定 dep として宣言してあるが、uv のバージョンによって local editable install から PEP 508 marker を確実に解決しない場合があるため明示するのが安全。
-- **`--with sherpa-onnx`**(ReazonSpeech 利用時のみ): 同様の理由。Windows wheel(`onnxruntime.dll` 同梱)を確実に選ばせ、Linux wheel が誤って入って `libonnxruntime.so` が見つからなくなる事故を防ぐ。
 
 ### 2a. 開発用
 
@@ -165,7 +176,7 @@ ReazonSpeech は消える——欲しい extra は毎回まとめて指定する
 - [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#3-機能ごとの設定)
 - [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#3-機能ごとの設定)
 
-以下のオプション機能は、それぞれ手順 2 の表の extra が必要。
+以下のオプション機能は、それぞれ [extra 一覧](#extra-一覧) の extra が必要。
 
 #### オプション: ASR モデル
 

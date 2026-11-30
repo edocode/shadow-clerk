@@ -98,7 +98,7 @@ BlackHole を入れた直後は、macOS が **入力を BlackHole に切り替�
 
 スピーカーとイヤホンを行き来するなら、複数出力装置を 2 つ作っておくと切り替えが楽です（「スピーカー + BlackHole」と「イヤホン + BlackHole」）。名前をダブルクリックすると、分かりやすい名前に変えられます。
 
-次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#2-インストール)。Whisper は CPU で動きます。
+次は shadow-clerk のインストールです: [README → 2. インストール](../README.ja.md#linuxmacos)。Whisper は CPU で動きます。
 
 ## 2. インストールしたあとに
 

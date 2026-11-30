@@ -98,7 +98,7 @@ When you plug in earphones, macOS **switches the output to them directly**. Soun
 
 If you switch between speakers and earphones often, create two Multi-Output Devices ("Speakers + BlackHole" and "Earphones + BlackHole"). Double-click a name to rename it.
 
-Next, install shadow-clerk: [README → 2. Install](../README.md#2-install). Whisper runs on the CPU.
+Next, install shadow-clerk: [README → 2. Install](../README.md#linux-and-macos). Whisper runs on the CPU.
 
 ## 2. After installing
 

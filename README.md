@@ -89,7 +89,9 @@ Install the prerequisites for your OS (uv, and PortAudio on Linux; BlackHole and
 
 ### 2. Install
 
-From PyPI, with the extras you want:
+Install from PyPI with the [extras](#extras) you want. The command depends on the OS.
+
+#### Linux and macOS
 
 ```bash
 uv tool install shadow-clerk                        # transcription only
@@ -99,9 +101,33 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
   --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr"
 ```
 
+Alternative: `pipx install shadow-clerk` (or `pip install shadow-clerk` inside a venv) also works.
+
+#### Windows
+
+In PowerShell:
+
+```powershell
+uv python install 3.13
+uv tool install --python 3.13 --with PyAudioWPatch shadow-clerk                        # transcription only
+uv tool install --python 3.13 --with PyAudioWPatch "shadow-clerk[gcal,diarization]"    # with extras
+# with ReazonSpeech and most extras (ReazonSpeech also needs sherpa-onnx):
+uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
+# Add the tool directory (%USERPROFILE%\.local\bin) to PATH, then reopen PowerShell:
+uv tool update-shell
+```
+
+Why `--python` and `--with` are explicit:
+
+- **`--python 3.13` (uv-managed Python)**: Microsoft Store Python runs in an AppContainer sandbox that redirects `%APPDATA%\shadow-clerk` to `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\`. The package id changes when the Python minor version is upgraded, silently moving the data directory and orphaning existing transcripts/config. uv-managed Python avoids the sandbox. Daemon startup also logs a WARNING when Store Python is detected.
+- **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
+- **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
+
+#### Extras
+
 | Extra | Adds |
 |---|---|
-| `reazonspeech` | [ReazonSpeech k2](#optional-asr-models) Japanese ASR (also pass the `--with` above) |
+| `reazonspeech` | [ReazonSpeech k2](#optional-asr-models) Japanese ASR (also pass the `--with` shown in the commands) |
 | `moonshine` | [Moonshine Voice](#optional-asr-models) ASR |
 | `spell-check` | [Spell check](#optional-spell-check-pre-translation-correction) before LibreTranslate |
 | `diarization` | [Speaker diarization](#optional-speaker-diarization) |
@@ -113,21 +139,6 @@ uv tool install "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarizatio
 > **Note:** `uv tool install` maintains a single environment per tool. When reinstalling with different extras, use `--force` — without it, `uv tool install` reports "already installed" and does not add the extra. Only the extras specified in the command are included; previously installed extras are removed.
 
 > **Why `reazonspeech-k2-asr` is `--with`'d separately:** The `reazonspeech-k2-asr` package is only distributed via Git (not on PyPI), and PyPI rejects direct URL references in package metadata, so it cannot be declared inside the `reazonspeech` extra. Pass it via `--with` whenever you need ReazonSpeech k2.
-
-Alternative: `pipx install shadow-clerk` (or `pip install shadow-clerk` inside a venv) also works.
-
-**Windows.** Use this command instead (in PowerShell):
-
-```powershell
-uv python install 3.13
-uv tool install --python 3.13 --with PyAudioWPatch --with sherpa-onnx --with "reazonspeech-k2-asr @ git+https://github.com/reazon-research/ReazonSpeech.git#subdirectory=pkg/k2-asr" "shadow-clerk[spell-check,gcal,reazonspeech,moonshine,diarization,pronounce,kana-hint]"
-# Add the tool directory (%USERPROFILE%\.local\bin) to PATH, then reopen PowerShell:
-uv tool update-shell
-```
-
-- **`--python 3.13` (uv-managed Python)**: Microsoft Store Python runs in an AppContainer sandbox that redirects `%APPDATA%\shadow-clerk` to `%LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.X.YY_<id>\LocalCache\Roaming\shadow-clerk\`. The package id changes when the Python minor version is upgraded, silently moving the data directory and orphaning existing transcripts/config. uv-managed Python avoids the sandbox. Daemon startup also logs a WARNING when Store Python is detected.
-- **`--with PyAudioWPatch`**: WASAPI loopback monitor capture uses [PyAudioWPatch](https://github.com/s0d3s/PyAudioWPatch). It's declared as a Windows-only dep in `pyproject.toml` but some uv versions don't reliably resolve PEP 508 markers from local-editable installs, so passing it explicitly is safer.
-- **`--with sherpa-onnx`** (ReazonSpeech only): Same reason — ensures uv picks the Windows wheel (with `onnxruntime.dll`) rather than a stale resolution to the Linux wheel.
 
 ### 2a. For development
 
@@ -165,7 +176,7 @@ Some features need OS-specific settings, such as letting Claude join a meeting f
 - [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#3-feature-specific-settings)
 - [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#3-feature-specific-settings)
 
-The optional features below each need their extra from the table in step 2.
+The optional features below each need their extra from [Extras](#extras).
 
 #### Optional: ASR models
 

@@ -30,7 +30,7 @@ winget install --id Git.Git -e           # git（ReazonSpeech k2 パッケージ
 
 PowerShell を閉じて開き直し、新しい `PATH` を反映させてから `uv --version` と `git --version` で確認します。システムパッケージは要りません（`sounddevice` の wheel が PortAudio を同梱しています）。
 
-次は Windows 用のコマンドで shadow-clerk をインストールします: [README → 2. インストール](../README.ja.md#2-インストール)。
+次は Windows 用のコマンドで shadow-clerk をインストールします: [README → 2. インストール](../README.ja.md#windows)。
 
 ## 2. インストールしたあとに
 
