@@ -64,7 +64,7 @@ sudo usermod -aG input $USER   # 一度ログアウトしてログインし直�
 
 Docker イメージは、ホストの PulseAudio（または PipeWire の PulseAudio 互換）ソケット経由で録音します。[Docker](../README.ja.md#docker) を参照してください。
 
-## 困ったとき
+## トラブルシューティング
 
 | 症状 | 原因と対処 |
 |------|------------|
@@ -73,3 +73,12 @@ Docker イメージは、ホストの PulseAudio（または PipeWire の PulseA
 | 相手の声が文字起こしされない | `wpctl status` で出力デバイスを（PulseAudio なら `pactl list short sources` で `.monitor` を）確かめ、ダッシュボードの設定の **スピーカー（モニター）** でそのモニターを選ぶ |
 | Push-to-Talk が反応しない | ユーザーが `input` グループに入っていないか、`voice_command_key` のキーがキーボードに無い |
 | 「Claude の声を届ける先」にアプリが出ない | 会議アプリがまだマイクを開いていない。会議に入って（一度ミュートを外して）から ↻ で読み直す |
+
+システムの状態を見るコマンド:
+
+```bash
+clerk-daemon --list-devices     # shadow-clerk から見えるデバイス
+wpctl status                    # PipeWire: sink（出力）と source
+pactl list short sources        # PulseAudio: source。モニターは .monitor で終わる
+dpkg -l | grep portaudio        # Debian/Ubuntu: PortAudio が入っているか
+```

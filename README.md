@@ -1041,39 +1041,18 @@ into this layout (all into the first category; meeting names are re-sanitized), 
 
 ## Troubleshooting
 
+Problems that depend on the OS (devices, permissions, virtual audio devices) are in the troubleshooting section of
+each setup guide:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.md#troubleshooting)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.md#troubleshooting)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.md#troubleshooting)
+
 ### Device not found
 
-```bash
-# List available devices
-clerk-daemon --list-devices
-
-# PipeWire: check status
-wpctl status
-
-# PulseAudio: list sources
-pactl list short sources
-```
-
-### Monitor source (system audio) not detected
-
-On PipeWire, check sink (output) devices with `wpctl status`.
-On PulseAudio, look for sources containing `.monitor` with `pactl list short sources`.
-
-Then pick it by name under **Speaker (monitor)** in the dashboard settings (`monitor_device`; see [Audio device selection](#audio-device-selection)).
-
-### PortAudio error
-
-Make sure `libportaudio2` is installed:
-
-```bash
-dpkg -l | grep portaudio
-```
-
-If you see `PortAudioError: Error initializing PortAudio: ... PulseAudio_Initialize: Can't connect to server`, the PulseAudio-compatible service may have crashed. On PipeWire systems, restart `pipewire-pulse`:
-
-```bash
-systemctl --user restart pipewire-pulse
-```
+`clerk-daemon --list-devices` lists the devices shadow-clerk sees. Pick the microphone and the speaker (monitor) by
+name in the dashboard settings (see [Audio device selection](#audio-device-selection)). If a device is missing from the
+list, see your OS's setup guide above.
 
 ### Slow transcription
 

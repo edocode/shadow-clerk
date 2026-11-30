@@ -73,3 +73,12 @@ The Docker image records through the host's PulseAudio (or PipeWire's PulseAudio
 | The other participants are not transcribed | Check the output device in `wpctl status` (or `.monitor` sources in `pactl list short sources`) and pick its monitor under **Speaker (monitor)** in the dashboard settings |
 | Push-to-Talk does nothing | Your user is not in the `input` group, or `voice_command_key` names a key your keyboard does not have |
 | No app under "Send Claude's voice to" | The meeting app has not opened its microphone yet. Join the meeting (unmuted once) and reload with ↻ |
+
+Commands to see what the system has:
+
+```bash
+clerk-daemon --list-devices     # devices shadow-clerk sees
+wpctl status                    # PipeWire: sinks (outputs) and sources
+pactl list short sources        # PulseAudio: sources; monitors end in .monitor
+dpkg -l | grep portaudio        # Debian/Ubuntu: is PortAudio installed
+```

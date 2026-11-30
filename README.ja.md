@@ -1026,39 +1026,16 @@ clerk-util write-config-value auto_translate true     # 自動翻訳を有効化
 
 ## トラブルシューティング
 
+OS によって違う問題（デバイス、権限、仮想オーディオデバイス）は、各セットアップガイドのトラブルシューティングにある:
+
+- [Linux](https://github.com/edocode/shadow-clerk/blob/main/docs/linux-setup.ja.md#トラブルシューティング)
+- [Windows](https://github.com/edocode/shadow-clerk/blob/main/docs/windows-setup.ja.md#トラブルシューティング)
+- [macOS](https://github.com/edocode/shadow-clerk/blob/main/docs/macos-setup.ja.md#トラブルシューティング)
+
 ### デバイスが見つからない
 
-```bash
-# デバイス一覧を確認
-clerk-daemon --list-devices
-
-# PipeWire: ステータス確認
-wpctl status
-
-# PulseAudio: ソース一覧
-pactl list short sources
-```
-
-### モニターソース（システム音声）が検出されない
-
-PipeWire 環境では `wpctl status` で sink（出力）デバイスを確認する。
-PulseAudio 環境では `pactl list short sources` で `.monitor` を含むソースを確認する。
-
-見つかったら、ダッシュボードの設定の **スピーカー（モニター）** で名前を選ぶ（`monitor_device`。[音声デバイスの選択](#音声デバイスの選択)参照）。
-
-### PortAudio エラー
-
-`libportaudio2` がインストールされているか確認:
-
-```bash
-dpkg -l | grep portaudio
-```
-
-`PortAudioError: Error initializing PortAudio: ... PulseAudio_Initialize: Can't connect to server` と表示される場合、PulseAudio 互換サービスがクラッシュしている可能性がある。PipeWire 環境では `pipewire-pulse` を再起動する:
-
-```bash
-systemctl --user restart pipewire-pulse
-```
+`clerk-daemon --list-devices` で、shadow-clerk から見えているデバイスの一覧が出る。マイクとスピーカー（モニター）は
+ダッシュボードの設定で名前を選ぶ（[音声デバイスの選択](#音声デバイスの選択)参照）。一覧にデバイスが無いときは、上の OS 別のガイドを見る。
 
 ### 文字起こしが遅い
 
