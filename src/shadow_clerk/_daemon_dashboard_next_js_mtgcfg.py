@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 # API は GET/POST /api/meeting-settings（現行 _daemon_dashboard_js_meeting_settings.py と同じ扱い）。
-# 変えられるのは 8 項目だけ。区分を変えると会議のフォルダがその区分へ移る。既定（defaults）の編集やルールの並べ替えは API に無いので描かない。
+# 変えられるのは 9 項目だけ（会議のメモ context は複数行の note 型）。区分を変えると会議のフォルダがその区分へ移る。既定（defaults）の編集やルールの並べ替えは API に無いので描かない。
 # pend は保存前の変更で、API に送る形（analyze は true / false / "default"）のまま持つ
 _NEXT_JS_MTGCFG = r"""
 /* --- 会議ごとの設定: 会議をチェックで選び、選んだ会議にまとめて値を設定する --- */
 const nxMc={rows:[],sel:new Set(),pend:{},path:'',auto:false,after:null,loadErr:false,cats:[]};
 const nxMcFields=[
-  ['nx.mc_g_ai',[['analyze','analyze'],['workdir','text']]],
+  ['nx.mc_g_ai',[['analyze','analyze'],['context','note'],['workdir','text']]],
   ['nx.mc_g_place',[['category','category'],['reference_dirs','dirs']]],
   ['nx.mc_g_publish',[['publish','bool'],['publish_to','dest'],['notion_url','text'],['publish_advice','bool']]],
 ];
@@ -27,7 +27,7 @@ function nxMcEnc(k,v){
 }
 function nxMcDec(k,s){
   const t=nxMcTypes[k];
-  return t==='analyze'?(s==='default'?'default':s==='true'):t==='bool'?s==='1':t==='text'?s.trim()
+  return t==='analyze'?(s==='default'?'default':s==='true'):t==='bool'?s==='1':t==='text'||t==='note'?s.trim()
     :t==='dirs'?s.split(',').map(x=>x.trim()).filter(Boolean):s;
 }
 function nxMcSelRows(){return [...nxMc.sel].map(n=>nxMc.rows.find(r=>r.name===n)).filter(Boolean);}
@@ -63,11 +63,12 @@ function nxMcRenderList(){
   }).join('')||'<div class="hint">'+nxEsc(I18N[nxMc.loadErr?'nx.mc_load_failed':'nx.mc_none_match'])+'</div>';
   nxEl('nxMcAll').checked=vis.length>0&&vis.every(r=>nxMc.sel.has(r.name));
 }
-function nxMcText(k){return nxMcTypes[k]==='text'||nxMcTypes[k]==='dirs';}
+function nxMcText(k){return ['text','dirs','note'].includes(nxMcTypes[k]);}
 function nxMcCtl(k,r){
   const type=nxMcTypes[k],mixed=!r.same;
   if(nxMcText(k)){
-    const ph=mixed?I18N['nx.mc_mixed_ph']:k==='workdir'?I18N['nx.mc_workdir_ph']:k==='reference_dirs'?I18N['nx.mc_reference_dirs_ph']:'https://';
+    const ph=mixed?I18N['nx.mc_mixed_ph']:I18N['nx.mc_'+k+'_ph']||'https://';
+    if(type==='note')return '<textarea data-k="'+k+'" rows="5" placeholder="'+nxEsc(ph)+'">'+nxEsc(mixed?'':r.v)+'</textarea>';
     return '<input data-k="'+k+'" value="'+nxEsc(mixed?'':r.v)+'" placeholder="'+nxEsc(ph)+'">';
   }
   return '<select data-k="'+k+'">'+(mixed?'<option selected disabled>'+nxEsc(I18N['nx.mc_mixed'])+'</option>':'')
@@ -158,7 +159,7 @@ function nxMtgCfgInit(){
   // 文字の項目の Enter で保存する。change より先に来るので値をここで取り込む。日本語入力の確定の Enter は除く
   nxEl('nxMcEd').addEventListener('keydown',e=>{
     const k=e.target.dataset&&e.target.dataset.k;
-    if(e.key!=='Enter'||e.isComposing||!nxMcText(k))return;
+    if(e.key!=='Enter'||e.isComposing||!nxMcText(k)||nxMcTypes[k]==='note')return;
     e.preventDefault();nxMcEdit(k,e.target.value);nxMcSave();
   });
   nxEl('nxMcClose').addEventListener('click',nxMcClose);

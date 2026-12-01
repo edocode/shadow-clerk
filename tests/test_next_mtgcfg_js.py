@@ -67,9 +67,9 @@ const setTimeout=f=>{timers.push(f);return timers.length;};
 const clearTimeout=()=>{};
 const setInterval=()=>0;
 const posts=[],gets=[];
-const BASE={matched:'(defaults)',shared:false,analyze:null,publish:true,workdir:'',publish_to:'artifact',notion_url:'',publish_advice:false};
+const BASE={matched:'(defaults)',shared:false,analyze:null,publish:true,workdir:'',publish_to:'artifact',notion_url:'',publish_advice:false,context:''};
 const MOCK={auto:true,saveResp:{status:'ok',path:'/x/meeting.yaml'},rules:{
-  '週次定例':{matched:'^週次定例$',analyze:true,workdir:'/w'},
+  '週次定例':{matched:'^週次定例$',analyze:true,workdir:'/w',context:'定例のメモ'},
   'acme 社 打ち合わせ':{matched:'acme',shared:true,publish:false,workdir:'/a'},
   'acme 契約レビュー':{matched:'acme',shared:true,publish:false,workdir:'/a'},
 }};
@@ -187,6 +187,12 @@ const key=async(k,value,extra)=>{(els.nxMcEd.handlers.keydown||[]).forEach(f=>f(
 await click('nxMiMtgCfg');await pick('週次定例',true);
 posts.length=0;await key('workdir','/new',{isComposing:true});out.enterIme={posts:posts.length,shown:shown('nxMcModal')};
 await key('workdir','/new');out.enter={posts:posts.slice(),shown:shown('nxMcModal')};
+/* 会議のメモ: 複数行の欄。Enter は改行（保存しない）。値が違う会議を空欄のまま保存しても送らない */
+await click('nxMiMtgCfg');await pick('週次定例',true);out.contextField=els.nxMcEd.innerHTML;
+posts.length=0;await key('context','a');out.enterNewline={posts:posts.length,shown:shown('nxMcModal')};
+await edit('context','a\nhttps://x  ');posts.length=0;await click('nxMcSave');out.contextSave=posts.slice();
+await click('nxMiMtgCfg');await pick('週次定例',true);await pick('1on1',true);await edit('publish','0');await edit('context','');
+posts.length=0;await click('nxMcSave');out.mixedContext=posts.slice();
 console.log(JSON.stringify(out));
 })().catch(e=>{console.error(e&&e.stack||e);process.exit(1);});
 """
@@ -263,6 +269,15 @@ def main() -> int:
     check("日本語入力の確定の Enter では保存しない", out["enterIme"] == {"posts": 0, "shown": True}, repr(out["enterIme"]))
     check("文字の項目で Enter を押すと、その値で保存する", out["enter"] == {"posts": [["/api/meeting-settings", {
         "meetings": ["週次定例"], "set": {"workdir": "/new"}}]], "shown": False}, repr(out["enter"]))
+    cf = out["contextField"]
+    check("contextField: 会議のメモは複数行の欄で今の値が入る", '<textarea data-k="context"' in cf and "定例のメモ</textarea>" in cf
+          and ja["nx.mc_context"] in cf, cf[-600:])
+    check("enterNewline: メモで Enter を押しても保存しない", out["enterNewline"] == {"posts": 0, "shown": True},
+          repr(out["enterNewline"]))
+    check("contextSave: 改行を保って送る（前後の空白は落とす）", out["contextSave"] == [["/api/meeting-settings", {
+        "meetings": ["週次定例"], "set": {"context": "a\nhttps://x"}}]], repr(out["contextSave"]))
+    check("mixedContext: 値が違う会議のメモは空欄なら送らない", out["mixedContext"] == [["/api/meeting-settings", {
+        "meetings": ["週次定例", "1on1"], "set": {"publish": False}}]], repr(out["mixedContext"]))
     check("文言（試作）", ja["nx.mc_mixed"] == "（会議によって違う）" and ja["nx.mc_only_custom"] == "個別の設定がある会議だけ"
           and ja["nx.mc_select_all"] == "表示中をすべて選ぶ")
     print(f"\n{sum(results)}/{len(results)} passed")
