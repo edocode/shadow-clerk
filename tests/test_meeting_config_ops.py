@@ -153,7 +153,29 @@ def test_meeting_settings() -> None:
     check("外部からのまとめて保存を拒否する", h.sent.get("status") == "error", repr(h.sent))
 
 
+def test_meeting_context() -> None:
+    from shadow_clerk.domain.meeting_config import MeetingConfig
+    text = "acme 社との契約更新\n参考: https://example.com/a\n"
+    h = _FakeHandler({"meetings": ["メモ会議"], "set": {"context": text}})
+    h._save_meeting_settings()
+    h = _FakeHandler()
+    h.path = "/api/meeting-settings?meeting=%E3%83%A1%E3%83%A2%E4%BC%9A%E8%AD%B0"
+    h._serve_meeting_settings()
+    want = "acme 社との契約更新\n参考: https://example.com/a"
+    check("context_roundtrip: 改行と URL を保ったまま返す（末尾の空白は落とす）",
+          h.sent["meetings"][0]["context"] == want and MeetingConfig.load().resolve("メモ会議")["context"] == want,
+          repr(h.sent["meetings"][0].get("context")))
+    h = _FakeHandler({"meetings": ["メモ会議"], "set": {"context": ""}})
+    h._save_meeting_settings()
+    check("context_clear: 空にすると \"\"", MeetingConfig.load().resolve("メモ会議")["context"] == "", repr(h.sent))
+    check("context の既定は \"\"", MeetingConfig.load().resolve("設定の無い会議")["context"] == "")
+    h = _FakeHandler({"meetings": ["メモ会議"], "set": {"context": 123}})
+    h._save_meeting_settings()
+    check("context_type: 文字列以外は拒否", h.sent.get("status") == "error", repr(h.sent))
+
+
 def main() -> int:
+    test_meeting_context()
     test_meeting_settings()
     test_meeting_category_moves_folder()
     test_serve_shape()

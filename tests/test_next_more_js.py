@@ -1,6 +1,6 @@
 """/next の「その他 ▾」メニュー・起動時のモーダル・音声コマンドの応答を node で検証する
 
-- 各項目が現行の関数を呼ぶ: 📖 openGlossary / 📅 openGcal / ⚡ openCustomCmds / ⚙ openCfg / ❓ openHelp
+- 各項目が現行の関数を呼ぶ: 📖 openGlossary / 📅 nxOpenGcal（今後の予定） / ⚡ openCustomCmds / ⚙ openCfg / ❓ openHelp
 - 📅 は /api/status の gcal_enabled が無いと出さない（現行の #btnGcal と同じ判定）
 - ⌨ は ptt_on / ptt_off（SSE ptt で状態を揃える）
 - 🗣 は話す言語を set_language / unset_language で変え、認識モデルを /api/status・SSE asr_status から出す
@@ -92,7 +92,7 @@ await settle();
 out.boot=[gets.filter(u=>u.startsWith('/api/skill-status')).length,els.welcomeModal.classList.contains('open')];
 /* 各項目は現行の関数を呼ぶ（クリックした時点の名前を引く） */
 const called=[];
-openGlossary=()=>called.push('glossary');openGcal=()=>called.push('gcal');openCustomCmds=()=>called.push('cmds');
+openGlossary=()=>called.push('glossary');nxOpenGcal=()=>called.push('gcal');openCustomCmds=()=>called.push('cmds');
 openCfg=async()=>called.push('cfg');openHelp=()=>called.push('help');nxOpenMeetingSettings=()=>called.push('mtgcfg');
 ['nxMiGlossary','nxMiGcal','nxMiCmds','nxMiMtgCfg','nxMiCfg','nxMiHelp'].forEach(click);
 out.called=[...called];

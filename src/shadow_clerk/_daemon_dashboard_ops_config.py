@@ -11,6 +11,7 @@ import yaml
 from shadow_clerk.i18n import t
 from shadow_clerk._daemon_constants import GLOSSARY_FILE, CONFIG_PRESETS_FILE, TALK_PRESETS_FILE, DEFAULT_CONFIG, BUILTIN_TALK_PRESETS
 from shadow_clerk._daemon_config import load_config
+from shadow_clerk.gcal_monitor import parse_range
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore, VoiceprintStoreError
 from shadow_clerk._transcript_layout import TranscriptLayout, carry_shots
 from shadow_clerk._transcript_name import TranscriptName, sanitize_meeting_name
@@ -318,12 +319,22 @@ class _DashboardHandlerConfigOps:
         self._send_json({"status": "ok", "new_file": new_transcript, "renamed": len(renamed)})
 
     def _serve_gcal_events(self) -> None:
-        """GET /api/gcal-events — Google Calendar の直近イベント一覧を返す"""
+        """GET /api/gcal-events[?from=<ISO>&days=<1-31>] — Google Calendar のイベント一覧を返す。
+
+        パラメータなしはポーリングのキャッシュ（今日の予定）、ありはその範囲をその場で取得する（今後の予定）
+        """
         monitor = self.__class__.gcal_monitor
         if monitor is None:
             self._send_json({"enabled": False, "events": []})
             return
-        self._send_json({"enabled": True, "events": monitor.get_upcoming_events()})
+        try:
+            rng = parse_range(urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query))
+            events = monitor.get_upcoming_events() if rng is None else monitor.fetch_range(*rng)
+        except Exception as e:  # pylint: disable=broad-except  # API・認証のどの失敗も画面にエラーで返す
+            logger.warning("予定の取得に失敗: %s", e)
+            self._send_json({"status": "error", "message": str(e)})
+            return
+        self._send_json({"enabled": True, "events": events})
 
     def _save_glossary(self) -> None:
         try:
