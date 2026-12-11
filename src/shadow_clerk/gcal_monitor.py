@@ -73,19 +73,46 @@ def _build_service(creds: Any) -> Any:
     return build("calendar", "v3", credentials=creds)
 
 
-def _fetch_events(service: Any, calendar_id: str, now: datetime.datetime, lookahead_minutes: int = 120) -> list[dict]:
-    """進行中〜今後 lookahead_minutes 分以内のイベントを取得する。
-    進行中イベントを確実に含めるため time_min を 24 時間前に設定する。"""
-    time_min = (now - datetime.timedelta(hours=24)).isoformat() + "Z"
-    time_max = (now + datetime.timedelta(minutes=lookahead_minutes)).isoformat() + "Z"
+def _list_events(service: Any, calendar_id: str, time_min: datetime.datetime,
+                 time_max: datetime.datetime) -> list[dict]:
+    """[time_min, time_max)（UTC naive）のイベントを繰り返しを展開して開始順に取得する"""
     result = service.events().list(
         calendarId=calendar_id,
-        timeMin=time_min,
-        timeMax=time_max,
+        timeMin=time_min.isoformat() + "Z",
+        timeMax=time_max.isoformat() + "Z",
         singleEvents=True,
         orderBy="startTime",
     ).execute()
     return result.get("items", [])
+
+
+def _fetch_events(service: Any, calendar_id: str, now: datetime.datetime, lookahead_minutes: int = 120) -> list[dict]:
+    """進行中〜今後 lookahead_minutes 分以内のイベントを取得する。
+    進行中イベントを確実に含めるため time_min を 24 時間前に設定する。"""
+    return _list_events(service, calendar_id, now - datetime.timedelta(hours=24),
+                        now + datetime.timedelta(minutes=lookahead_minutes))
+
+
+_RANGE_MAX_DAYS = 31
+
+
+def parse_range(query: dict[str, list[str]]) -> tuple[datetime.datetime, int] | None:
+    """/api/gcal-events の from（ISO 日時）/ days を UTC naive の開始と日数にする。両方なければ None。
+
+    片方だけ・読めない・days が 1〜31 の外なら ValueError
+    """
+    if "from" not in query and "days" not in query:
+        return None
+    try:
+        start = datetime.datetime.fromisoformat(query["from"][0])
+        days = int(query["days"][0])
+    except (KeyError, IndexError) as e:
+        raise ValueError("from and days are both required") from e
+    if not 1 <= days <= _RANGE_MAX_DAYS:
+        raise ValueError(f"days must be 1-{_RANGE_MAX_DAYS}")
+    if start.tzinfo is not None:
+        start = start.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return start, days
 
 
 def _extract_attendees(event: dict) -> list[str]:
@@ -132,6 +159,20 @@ def _parse_event_time(event_time: dict) -> datetime.datetime | None:
     return None  # 終日イベントはスキップ
 
 
+def _event_view(event: dict, status: str) -> dict:
+    """ダッシュボード向けのイベント表現。meeting は start_meeting が使う会議名"""
+    start, end = event.get("start", {}), event.get("end", {})
+    return {
+        "id": event.get("id", ""),
+        "summary": event.get("summary", ""),
+        "start": start.get("dateTime", start.get("date", "")),
+        "end": end.get("dateTime", end.get("date", "")),
+        "status": status,
+        "attendees": _extract_attendees(event),
+        "meeting": _sanitize_name(event.get("summary") or "meeting"),
+    }
+
+
 PROCESSED_FILE = os.path.join(DATA_DIR, "gcal_processed.json")
 _PROCESSED_VERSION = 1
 _PROCESSED_KEEP = datetime.timedelta(days=1)
@@ -152,6 +193,9 @@ class GCalMonitor:
         self._load_processed()
         # 直近ポーリング結果キャッシュ (ダッシュボード表示用)
         self._last_events: list[dict] = []
+        # 範囲取得（今後の予定）用。_run の認証成功で入る
+        self._creds: Any = None
+        self._calendar_id = "primary"
 
     def _load_processed(self) -> None:
         """再起動後に終了済み会議へ start_meeting を再送しないよう、処理済み状態を読み戻す。
@@ -198,6 +242,18 @@ class GCalMonitor:
     def get_upcoming_events(self) -> list[dict]:
         """ダッシュボード向けに直近イベント情報を返す"""
         return self._last_events
+
+    def fetch_range(self, start_utc: datetime.datetime, days: int) -> list[dict]:
+        """[start_utc, start_utc+days) の時刻付きイベントをその場で取得する（終日は除く）。
+
+        ポーリングスレッドの service は共有しない（スレッド安全でないため毎回作る）。認証前は RuntimeError
+        """
+        if self._creds is None:
+            raise RuntimeError("Google Calendar is not authenticated yet")
+        events = _list_events(_build_service(self._creds), self._calendar_id,
+                              start_utc, start_utc + datetime.timedelta(days=days))
+        return [_event_view(e, self._processed.get(e.get("id", ""), "pending"))
+                for e in events if "dateTime" in e.get("start", {})]
 
     def _find_ongoing_event(self) -> dict | None:
         """現在時刻に進行中のイベントを返す（_last_events から）。"""
@@ -292,6 +348,7 @@ class GCalMonitor:
         except Exception as e:
             logger.error("Google Calendar 認証失敗: %s", e)
             return
+        self._creds, self._calendar_id = creds, calendar_id
 
         while not self._stop_event.is_set():
             try:
@@ -328,14 +385,7 @@ class GCalMonitor:
         # ダッシュボード向けキャッシュ更新
         # 本日の全イベント（開始済み含む）＋未来・処理済みを保持
         self._last_events = [
-            {
-                "id": e.get("id", ""),
-                "summary": e.get("summary", ""),
-                "start": e.get("start", {}).get("dateTime", e.get("start", {}).get("date", "")),
-                "end": e.get("end", {}).get("dateTime", e.get("end", {}).get("date", "")),
-                "status": self._processed.get(e.get("id", ""), "pending"),
-                "attendees": _extract_attendees(e),
-            }
+            _event_view(e, self._processed.get(e.get("id", ""), "pending"))
             for e in events
             if (
                 (end_t := _parse_event_time(e.get("end", {}))) is None  # 終日イベント

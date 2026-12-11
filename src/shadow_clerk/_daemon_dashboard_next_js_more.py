@@ -73,7 +73,7 @@ function nxOnResponse(d){
 function nxMoreInit(){
   const item=(id,fn)=>nxEl(id).addEventListener('click',()=>{nxCloseMenus(null);fn();});
   item('nxMiGlossary',()=>openGlossary());
-  item('nxMiGcal',()=>openGcal());
+  item('nxMiGcal',()=>nxOpenGcal());
   item('nxMiCmds',()=>openCustomCmds());
   item('nxMiCfg',()=>openCfg());
   item('nxMiHelp',()=>openHelp());

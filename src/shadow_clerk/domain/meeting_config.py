@@ -83,6 +83,8 @@ class MeetingSettings:
     analyze: bool | Literal["default"] | None = None
     category: str | None = None
     reference_dirs: tuple[str, ...] | None = None
+    #: 会議のメモ。会議の前提・参考 URL など。AI アシスタントが起動時に読む（改行は保つ）
+    context: str | None = None
 
     @classmethod
     def parse(cls, data: object) -> "MeetingSettings":
@@ -107,10 +109,13 @@ class MeetingSettings:
             raise ValueError("category must be a string")
         if refs is not None and not (isinstance(refs, list) and all(isinstance(r, str) for r in refs)):
             raise ValueError("reference_dirs must be a list of strings")
+        if (context := data.get("context")) is not None and not isinstance(context, str):
+            raise ValueError("context must be a string")
         return cls(publish, workdir.strip() if workdir is not None else None, publish_to,
                    notion_url.strip() if notion_url is not None else None, publish_advice, analyze,
                    category.strip() if category is not None else None,
-                   tuple(r.strip() for r in refs if r.strip()) if refs is not None else None)
+                   tuple(r.strip() for r in refs if r.strip()) if refs is not None else None,
+                   context.strip() if context is not None else None)
 
     def fields(self) -> dict:
         """書く値（None と "default" を除く）。YAML に書くので tuple は list にする"""
@@ -177,7 +182,7 @@ class MeetingConfig:
     DEFAULTS = {"analyze": None, "verbosity": "normal", "interval": 25,
                 "publish": True, "publish_to": "artifact", "notion_url": "", "publish_advice": False,
                 "workdir": "", "history": 3, "research": [],
-                "category": "", "reference_dirs": []}
+                "category": "", "reference_dirs": [], "context": ""}
 
     def _first_match(self, meeting_name: str) -> tuple[int, dict | None]:
         """meetings[] を上から照合し、最初に一致したルールと raw 上の位置を返す"""
@@ -218,6 +223,7 @@ class MeetingConfig:
         refs = resolved.get("reference_dirs")
         resolved["reference_dirs"] = [str(r) for r in refs if r] if isinstance(refs, list) else []
         resolved["category"] = str(resolved.get("category") or "")
+        resolved["context"] = str(resolved.get("context") or "")
         glossary = self.raw.get("glossary")
         return {**resolved, "matched": matched, "note": note,
                 "config_path": self.path,
