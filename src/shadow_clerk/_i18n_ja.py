@@ -392,7 +392,7 @@ STRINGS_JA: dict[str, str] = {
     "cfg.gcal_integration": "Google Calendar 連携を有効にする",
     "cfg.gcal_credentials_file": "credentials.json パス",
     "cfg.gcal_calendar_id": "カレンダーID",
-    "cfg.gcal_buffer_minutes": "開始バッファ（分）",
+    "cfg.gcal_buffer_seconds": "開始バッファ（秒）",
     "cfg.gcal_end_buffer_minutes": "終了バッファ（分）",
     "cfg.auto_analyze": "会議開始と同時に分析を始める",
     "cfg.forbid_analyze": "分析しない話題",

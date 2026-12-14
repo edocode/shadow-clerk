@@ -393,7 +393,7 @@ STRINGS_EN: dict[str, str] = {
     "cfg.gcal_integration": "Enable Google Calendar Integration",
     "cfg.gcal_credentials_file": "credentials.json Path",
     "cfg.gcal_calendar_id": "Calendar ID",
-    "cfg.gcal_buffer_minutes": "Start Buffer (minutes)",
+    "cfg.gcal_buffer_seconds": "Start Buffer (seconds)",
     "cfg.gcal_end_buffer_minutes": "End Buffer (minutes)",
     "cfg.auto_analyze": "Start analysis with the meeting",
     "cfg.forbid_analyze": "Topics to leave alone",

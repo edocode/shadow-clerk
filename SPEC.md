@@ -136,7 +136,9 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - 認証: OAuth 2.0（`clerk-util gcal-auth <credentials.json>` で初回認証、以降はトークンを `gcal_token.json` に保存して再利用）
 - スコープ: `https://www.googleapis.com/auth/calendar.readonly`（読み取り専用）
 - 監視対象: `gcal_calendar_id`（デフォルト `primary`）
-- 前後バッファ: `gcal_buffer_minutes`（開始 N 分前）/ `gcal_end_buffer_minutes`（終了 N 分後）
+- 前後バッファ: `gcal_buffer_seconds`（開始 N 秒前）/ `gcal_end_buffer_minutes`（終了 N 分後）
+- 開始トリガー（開始 N 秒前）が次回ポーリング（60 秒後）より前に来るときは、その時刻に起きて送る
+- 参加予定者（`attendees.json`）は `start_meeting` の時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ
 - Transcript ファイル名に予定タイトルが `@meeting-name` として付与される
 - スレッドは `gcal-monitor`（daemon スレッド）
 - 範囲取得（`GCalMonitor.fetch_range`）はダッシュボードのリクエストのスレッドで動く。ポーリングの service はスレッド安全でないので共有せず、認証情報から毎回 service を作る
@@ -864,7 +866,7 @@ gcal_integration: false           # 有効/無効
 gcal_credentials_file: null       # OAuth credentials.json のパス
 gcal_token_file: null             # 認証済みトークン保存先 (デフォルト: DATA_DIR/gcal_token.json)
 gcal_calendar_id: primary         # 監視対象カレンダー ID
-gcal_buffer_minutes: 2            # 開始 N 分前に start_meeting を送信
+gcal_buffer_seconds: 30           # 開始 N 秒前に start_meeting を送信
 gcal_end_buffer_minutes: 1        # 終了 N 分後に end_meeting を送信
 
 # --- AI Console ---
