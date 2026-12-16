@@ -326,8 +326,14 @@ class GCalMonitor:
         return self._notifying(run)
 
     def claim(self, event_id: str) -> bool:
-        """予定から会議を始めたとき、その予定を開始済みにする（予定の開始時刻に二重に始めない）。知らない予定なら False"""
+        """予定から会議を始めたとき、その予定を開始済みにする（予定の開始時刻に二重に始めない）。知らない予定なら False。
+
+        開始済みの予定なら何もしない——gcal 自身が始めた会議（_open_meeting）は記録を済ませてから
+        recorder を呼び、recorder がここへ戻ってくる
+        """
         def run() -> bool:
+            if self._processed.get(event_id) == "started":
+                return True
             if (event := self._find_event(event_id)) is None:
                 return False
             now_utc = datetime.datetime.utcnow()
@@ -359,8 +365,8 @@ class GCalMonitor:
         self._pending = None
 
     def _switch(self, pending: PendingSwitch, now_utc: datetime.datetime) -> None:
-        self._send_command(f"switch_meeting {pending.meeting}")
         self._begin(pending.event_id, _parse_event_time({"dateTime": pending.end}) or now_utc, now_utc)
+        self._open_meeting(pending.meeting, pending.event_id, switch=True)
         logger.info("次の会議へ切り替え: %s (%s)", pending.summary, pending.event_id)
 
     @staticmethod
@@ -397,6 +403,20 @@ class GCalMonitor:
         if self._thread:
             self._thread.join(timeout=5)
         logger.info("Google Calendar モニター停止")
+
+    def _open_meeting(self, meeting: str, event_id: str, switch: bool = False) -> None:
+        """予定 event_id の会議を始める（switch なら前の会議を閉じてから）。
+
+        event_id を渡すのは参加予定者をその予定から取らせるため——渡さないと recorder は
+        「いま進行中の予定」から取り、開始前のバッファ中は前の予定の参加者が入る。
+        _begin を済ませてから呼ぶこと（recorder の claim が二重に記録しないように）
+        """
+        if self._recorder is None:
+            logger.warning("gcal 会議開始失敗: recorder 未初期化")
+            return
+        logger.info("gcal 会議%s: %s (%s)", "切り替え" if switch else "開始", meeting, event_id)
+        (self._recorder.switch_meeting if switch else self._recorder.start_meeting)(
+            _sanitize_name(meeting), event_id=event_id)
 
     def _send_command(self, cmd: str) -> None:
         if self._recorder is None:
@@ -477,8 +497,8 @@ class GCalMonitor:
             summary = event.get("summary", "meeting")
             sanitized = _sanitize_name(summary)
             if (path := _session_transcript()) is None:
-                self._send_command(f"start_meeting {sanitized}")
                 self._begin(event_id, end_dt, now_utc)
+                self._open_meeting(sanitized, event_id)
                 logger.info("会議開始検出 (%s): %s (%s)", "進行中" if is_ongoing else "予定", summary, event_id)
             elif _session_is_meeting(path, sanitized):
                 # デーモン再起動でセッションが復元済み: 二重に transcript を作らない

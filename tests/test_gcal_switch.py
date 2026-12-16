@@ -42,6 +42,26 @@ def _speak(chars: int) -> None:
         f.write(f"[{ts}] [相手] {'あ' * chars}\n")
 
 
+class _Rec:
+    """recorder の代役。gcal が呼ぶ口だけを真似る（本物と同じく event_id 付きの開始は claim を呼ぶ）"""
+
+    def __init__(self, mon: gm.GCalMonitor, sent: list[str]) -> None:
+        self.gcal_monitor, self.sent, self.event_ids = mon, sent, []
+
+    def _execute_command(self, cmd: str) -> None:
+        self.sent.append(cmd)
+
+    def start_meeting(self, meeting_name: str, analyze: bool | None = None, event_id: str | None = None,
+                      verb: str = "start_meeting") -> None:
+        self.sent.append(f"{verb} {meeting_name}")
+        self.event_ids.append(event_id)
+        if event_id:
+            self.gcal_monitor.claim(event_id)
+
+    def switch_meeting(self, meeting_name: str, event_id: str | None = None) -> None:
+        self.start_meeting(meeting_name, event_id=event_id, verb="switch_meeting")
+
+
 def _setup(session: bool, chars: int = 0) -> tuple[gm.GCalMonitor, list[str], list[PendingSwitch | None]]:
     for p in (SESSION, gm.PROCESSED_FILE):
         if os.path.exists(p):
@@ -53,7 +73,7 @@ def _setup(session: bool, chars: int = 0) -> tuple[gm.GCalMonitor, list[str], li
     changes: list[PendingSwitch | None] = []
     mon = gm.GCalMonitor({}, on_switch_change=changes.append)
     sent: list[str] = []
-    mon._send_command = sent.append  # type: ignore[method-assign]
+    mon._recorder = _Rec(mon, sent)
     return mon, sent, changes
 
 
@@ -68,6 +88,7 @@ def main() -> int:
     mon, sent, _ = _setup(session=False)
     _poll(mon, ev1)
     check("セッションなしなら start_meeting", sent == ["start_meeting 週次定例"], str(sent))
+    check("start_meeting に予定の ID を渡す", mon._recorder.event_ids == ["ev1"], str(mon._recorder.event_ids))
 
     mon, sent, changes = _setup(session=True, chars=100)
     _poll(mon, ev1)
@@ -80,12 +101,19 @@ def main() -> int:
     _speak(10)
     _poll(mon, ev1)
     check("発話が減れば switch_meeting", sent == ["switch_meeting 週次定例"], str(sent))
+    check("switch_meeting に予定の ID を渡す（参加予定者を新しい予定から取る）",
+          mon._recorder.event_ids == ["ev1"], str(mon._recorder.event_ids))
     check("切り替えたら待ちは None", mon.pending_switch() is None and changes[-1] is None, str(changes))
+    check("切り替えの通知は 1 回だけ（claim の再入で重ねない）", len(changes) == 2, str(changes))
     check("ev1 は started", mon._processed.get("ev1") == "started", str(mon._processed))
 
-    mon, sent, _ = _setup(session=True, chars=100)
+    mon, sent, changes = _setup(session=True, chars=100)
     _poll(mon, ev1)
+    locked: list[bool] = []
+    mon._on_switch_change = lambda p: (changes.append(p), locked.append(mon._lock._is_owned()))
     check("accept_switch は待ちがあれば True", mon.accept_switch() is True)
+    check("accept_switch の通知は 1 回、ロックの外で", changes[-1] is None and locked == [False], f"{changes} {locked}")
+    check("accept_switch も予定の ID を渡す", mon._recorder.event_ids == ["ev1"], str(mon._recorder.event_ids))
     check("accept_switch で switch_meeting", sent == ["switch_meeting 週次定例"], str(sent))
     _poll(mon, ev1)
     check("続く _poll で増えない", sent == ["switch_meeting 週次定例"], str(sent))
@@ -96,10 +124,12 @@ def main() -> int:
     _poll(mon, ev1)
     _speak(10)
 
-    def slow_send(cmd: str) -> None:
+    rec, fast = mon._recorder, mon._recorder.switch_meeting
+
+    def slow_switch(meeting_name: str, event_id: str | None = None) -> None:
         time.sleep(0.2)
-        sent.append(cmd)
-    mon._send_command = slow_send  # type: ignore[method-assign]
+        fast(meeting_name, event_id=event_id)
+    rec.switch_meeting = slow_switch  # type: ignore[method-assign]
     gm._fetch_events = lambda *a, **k: ev1
     threads = [threading.Thread(target=mon.accept_switch),
                threading.Thread(target=mon._poll, args=(None, "primary", 2, 1))]

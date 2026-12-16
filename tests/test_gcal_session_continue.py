@@ -29,6 +29,26 @@ def _event(start_off: int, end_off: int) -> dict:
             "end": {"dateTime": fmt(end_off)}}
 
 
+class _Rec:
+    """recorder の代役。gcal が呼ぶ口だけを真似る（本物と同じく event_id 付きの開始は claim を呼ぶ）"""
+
+    def __init__(self, mon: gm.GCalMonitor, sent: list[str]) -> None:
+        self.gcal_monitor, self.sent, self.event_ids = mon, sent, []
+
+    def _execute_command(self, cmd: str) -> None:
+        self.sent.append(cmd)
+
+    def start_meeting(self, meeting_name: str, analyze: bool | None = None, event_id: str | None = None,
+                      verb: str = "start_meeting") -> None:
+        self.sent.append(f"{verb} {meeting_name}")
+        self.event_ids.append(event_id)
+        if event_id:
+            self.gcal_monitor.claim(event_id)
+
+    def switch_meeting(self, meeting_name: str, event_id: str | None = None) -> None:
+        self.start_meeting(meeting_name, event_id=event_id, verb="switch_meeting")
+
+
 def _run(session_name: str | None, events: list[dict], chars: int = 0) -> tuple[list[str], gm.GCalMonitor]:
     """chars: 現在の会議の transcript に、いまの時刻で書く発話の文字数（既定の判定は 3 分・30 文字）"""
     path = os.path.join(_TMP, ".clerk_session")
@@ -47,7 +67,7 @@ def _run(session_name: str | None, events: list[dict], chars: int = 0) -> tuple[
     if os.path.exists(gm.PROCESSED_FILE):
         os.remove(gm.PROCESSED_FILE)  # 各ケースを「初回起動」として扱う
     mon = gm.GCalMonitor({})
-    mon._send_command = sent.append  # type: ignore[method-assign]
+    mon._recorder = _Rec(mon, sent)
     gm._fetch_events = lambda *a, **k: events
     mon._poll(None, "primary", 2, 1)
     return sent, mon
