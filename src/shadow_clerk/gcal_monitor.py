@@ -235,6 +235,10 @@ class GCalMonitor:
             return
         self._processed = {k: st for k, (st, _) in loaded.items()}
         self._ends = {k: end for k, (_, end) in loaded.items()}
+        # 旧版は連続した会議で前の予定を started のまま残した。進行中の会議は 1 つなので、終了が最も遅いものだけ残す
+        if len(started := [k for k, st in self._processed.items() if st == "started"]) > 1:
+            latest = max(started, key=lambda k: self._ends[k])
+            self._processed.update({k: "ended" for k in started if k != latest})
         self._prune_processed(datetime.datetime.utcnow())
 
     def _prune_processed(self, now_utc: datetime.datetime) -> None:

@@ -113,6 +113,16 @@ def main() -> int:
     keys = set(_load()["events"])
     check("3: 保存後のファイルにも古いエントリは残らない", keys == {"new", "x"}, str(keys))
 
+    with open(PFILE, "w", encoding="utf-8") as f:  # 旧版が連続した会議で残した、started が複数のファイル
+        json.dump({"version": 1, "events": {
+            "a": {"state": "started", "end": (now + datetime.timedelta(minutes=10)).isoformat()},
+            "b": {"state": "started", "end": (now + datetime.timedelta(minutes=40)).isoformat()},
+            "c": {"state": "started", "end": (now - datetime.timedelta(minutes=20)).isoformat()},
+            "d": {"state": "skipped", "end": fresh}}}, f)
+    mon6, _ = _monitor()
+    check("5: started が複数なら終了が最も遅いものだけ started、残りは ended",
+          mon6._processed == {"a": "ended", "b": "started", "c": "ended", "d": "skipped"}, str(mon6._processed))
+
     broken = "{not json"
     with open(PFILE, "w", encoding="utf-8") as f:
         f.write(broken)
