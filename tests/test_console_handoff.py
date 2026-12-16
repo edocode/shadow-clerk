@@ -17,6 +17,7 @@ os.environ.pop("MEETING_CONFIG", None)
 
 import shadow_clerk._daemon_console_handoff as ho  # noqa: E402
 import shadow_clerk._daemon_console_meeting as cm  # noqa: E402
+from shadow_clerk._daemon_console import get_console  # noqa: E402
 from shadow_clerk._daemon_console_meeting import ServedConsole  # noqa: E402
 from shadow_clerk._transcript_layout import TranscriptLayout  # noqa: E402
 from shadow_clerk._transcript_name import TranscriptName  # noqa: E402
@@ -93,6 +94,9 @@ def test_success_with_url() -> None:
     argv, kw = calls[0]
     check("cwd は served.workdir", kw.get("cwd") == SERVED.workdir, repr(kw))
     check("タイムアウトは 900 秒", kw.get("timeout") == 900, repr(kw))
+    env = kw.get("env") or {}
+    check("env を明示し、親のセッションマーカー (CLAUDECODE) が無い", "env" in kw and "CLAUDECODE" not in env, "")
+    check("env に SHADOW_CLERK_URL がある", env.get("SHADOW_CLERK_URL") == "http://localhost:9999", "")
     check("依頼文に URL の出力を頼む", "URL を最後の行に出力してください" in argv[-1], argv[-1])
     check("依頼文に出力先を明示", _summary_path(FIRST) in argv[-1], argv[-1])
 
@@ -168,6 +172,8 @@ def test_routes() -> None:
 
 
 def main() -> None:
+    os.environ["CLAUDECODE"] = "1"  # 親 Claude Code の中で動くデーモンを模す
+    get_console().set_dashboard_url("http://localhost:9999")
     test_argv()
     test_success_with_url()
     test_publish_without_url()

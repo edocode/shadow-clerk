@@ -141,9 +141,7 @@ class ConsoleSession:
         with self._lock:
             if self.is_running():
                 return True  # stop() を待つ間に別スレッドが start() を完了させていた
-            env = sanitized_env()
-            if self._dashboard_url:
-                env["SHADOW_CLERK_URL"] = self._dashboard_url
+            env = self.child_env()
             # 幅は self._cols。DEFAULT_COLS で開き直してはいけない——子は会議の
             # たびに起動し直る一方、ブラウザは幅が変わったときしか列数を送らない
             # (_lastCols で重複を弾く) ので、ここで初期値に戻すと新しい子は
@@ -276,6 +274,14 @@ class ConsoleSession:
     def set_dashboard_url(self, url: str) -> None:
         """子プロセスに教えるダッシュボードの URL を差す"""
         self._dashboard_url = url
+
+    def child_env(self) -> dict[str, str]:
+        """子プロセスに渡す環境変数（親のセッションマーカーを除き、ダッシュボードの URL を足す）。
+        議事録を裏で書かせる `claude -p --resume` も同じものを使う"""
+        env = sanitized_env()
+        if self._dashboard_url:
+            env["SHADOW_CLERK_URL"] = self._dashboard_url
+        return env
 
     def set_broadcaster(self, fn: Callable[[str, str], None] | None) -> None:
         """SSE への配信関数を差す。FileWatcher._broadcast を想定"""

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from shadow_clerk.i18n import t
+from shadow_clerk._daemon_console import get_console
 from shadow_clerk._transcript_name import TranscriptName
 
 if TYPE_CHECKING:
@@ -53,7 +54,7 @@ def handoff_argv(served: ServedConsole, prompt: str, publish_to: str | None) -> 
 
 def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str | None,
                     on_fail: Callable[[], None], notify: Callable[[str], None]) -> threading.Thread:
-    """別スレッドで議事録（公開設定があれば公開も）を書かせる。
+    """別スレッドで議事録（公開設定があれば公開も）を書かせる。環境変数は PTY と同じ（child_env）。
 
     終了コード ≠ 0・タイムアウト・summary が出来ていない → on_fail（LLM 要約に落とす）。
     summary が出来ていれば、公開に失敗しても on_fail には落とさず通知だけする
@@ -69,6 +70,7 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
         logger.info("前の回のアシスタントに議事録を依頼します (session=%s): %s", served.session_id, out)
         try:
             proc = subprocess.run(handoff_argv(served, prompt, publish_to), cwd=served.workdir,
+                                  env=get_console().child_env(),
                                   capture_output=True, text=True, timeout=HANDOFF_TIMEOUT_SEC, check=False)
         except (subprocess.TimeoutExpired, OSError) as e:
             logger.warning("前の回のアシスタントが議事録を書けませんでした: %s", e)
