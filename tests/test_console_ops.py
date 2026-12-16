@@ -62,6 +62,7 @@ class _FakeConsole:
         self.calls: list[str] = []
         self.workdir = workdir or os.path.expanduser("~")
         self.argv: list[str] = []
+        self.transcript = ""
 
     def is_running(self) -> bool:
         return self.running
@@ -171,7 +172,7 @@ def test_start_console_for_always_uses_send_after_ready() -> None:
     は _daemon_console.py に定義されているので、そのモジュールの
     get_console を差し替える。
     """
-    import shadow_clerk._daemon_console as _console_mod
+    import shadow_clerk._daemon_console_meeting as _console_mod
     for running in (True, False):
         fake = _FakeConsole(running=running)
         orig_get_console = _console_mod.get_console
@@ -189,7 +190,7 @@ def test_start_console_for_always_uses_send_after_ready() -> None:
 
 def test_start_console_in_meeting_folder() -> None:
     """会議中のアシスタントは会議のフォルダで起動し、参考フォルダを --add-dir で渡す。別の会議のフォルダで動いていれば起動し直す"""
-    import shadow_clerk._daemon_console as _console_mod
+    import shadow_clerk._daemon_console_meeting as _console_mod
     from shadow_clerk._transcript_layout import TranscriptLayout
     root = os.path.join(os.environ["SHADOW_CLERK_DATA_DIR"], "layout")
     ref = os.path.join(root, "sharable")
@@ -204,7 +205,7 @@ def test_start_console_in_meeting_folder() -> None:
         _console_mod.start_console_for(path)
         check("会議のフォルダで起動する", fake.workdir == os.path.dirname(path), fake.workdir)
         check("別のフォルダのアシスタントは起動し直す", "stop" in fake.calls, str(fake.calls))
-        check("参考フォルダを --add-dir で渡す", fake.argv[-2:] == ["--add-dir", ref], str(fake.argv))
+        check("参考フォルダを --add-dir で渡す", ["--add-dir", ref] == fake.argv[1:3], str(fake.argv))
     finally:
         _console_mod.get_console, _console_mod.load_config = orig_get_console, orig_load
 
@@ -232,7 +233,7 @@ def test_start_console_can_skip_the_prompt() -> None:
 
 
 def test_start_console_for_without_prompt_writes_nothing() -> None:
-    import shadow_clerk._daemon_console as _console_mod
+    import shadow_clerk._daemon_console_meeting as _console_mod
     fake = _FakeConsole(running=False)
     orig_get_console = _console_mod.get_console
     _console_mod.get_console = lambda: fake

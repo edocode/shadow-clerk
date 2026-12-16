@@ -71,18 +71,24 @@ class AiAssistantConfig:
             workdir=_get("ai_assistant_workdir"),
         )
 
-    def argv(self, add_dirs: Iterable[str] = (), settings_from: str = "") -> list[str]:
+    @property
+    def is_claude(self) -> bool:
+        return os.path.basename(self.command).startswith("claude")
+
+    def argv(self, add_dirs: Iterable[str] = (), settings_from: str = "", session_id: str = "") -> list[str]:
         """起動コマンド。add_dirs は作業ディレクトリのほかに読んでよいフォルダ（--add-dir）。
         settings_from に .claude/settings.json があれば --settings で読ませる——会議のフォルダで起動しても、
         従来の作業ディレクトリで許可したスキルのコマンドが承認プロンプトで止まらない。
-        どちらも Claude Code にだけ渡す（ほかの CLI は同じ引数を持たない）"""
-        if not os.path.basename(self.command).startswith("claude"):
+        session_id は --session-id で固定する（あとで --resume して議事録を書くため）。
+        どれも Claude Code にだけ渡す（ほかの CLI は同じ引数を持たない）"""
+        if not self.is_claude:
             return [self.command, *self.args]
         # ホームの .claude/settings.json はユーザー設定そのもので、もともと読まれる
         home = settings_from == os.path.expanduser("~")
         settings = os.path.join(settings_from, ".claude", "settings.json") if settings_from and not home else ""
         return [self.command, *self.args, *(a for d in add_dirs for a in ("--add-dir", d)),
-                *(("--settings", settings) if os.path.isfile(settings) else ())]
+                *(("--settings", settings) if os.path.isfile(settings) else ()),
+                *(("--session-id", session_id) if session_id else ())]
 
     def resolve_init_prompt(self, transcript: str, meeting: str, lang: str = "") -> str:
         """{transcript} {meeting} {lang} を展開する。未知のキーは literal のまま残す。

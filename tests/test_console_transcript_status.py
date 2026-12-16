@@ -15,7 +15,8 @@ os.environ.setdefault(
 os.makedirs(os.environ["SHADOW_CLERK_DATA_DIR"], exist_ok=True)
 
 import shadow_clerk._daemon_console as console_mod  # noqa: E402
-import shadow_clerk._daemon_recorder_command as rc_mod  # noqa: E402
+import shadow_clerk._daemon_console_meeting as meeting_mod  # noqa: E402
+import shadow_clerk._daemon_recorder_finish as rc_mod  # noqa: E402
 from shadow_clerk import _daemon_summary_regen as regen_mod  # noqa: E402
 from shadow_clerk._daemon_dashboard_base import _DashboardHandlerBase  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops_console import _DashboardHandlerConsoleOps  # noqa: E402
@@ -77,12 +78,12 @@ def _status() -> Any:
 
 def _with_fake(fn: Any) -> tuple[Any, Any]:
     fake = _FakeConsole()
-    orig = console_mod.get_console, regen_mod.get_console
-    console_mod.get_console = regen_mod.get_console = lambda role=None: fake
+    orig = console_mod.get_console, regen_mod.get_console, meeting_mod.get_console
+    console_mod.get_console = regen_mod.get_console = meeting_mod.get_console = lambda role=None: fake
     try:
         return fn(fake), _status()
     finally:
-        console_mod.get_console, regen_mod.get_console = orig
+        console_mod.get_console, regen_mod.get_console, meeting_mod.get_console = orig
 
 
 def test_stopped_reports_null() -> None:
@@ -101,7 +102,7 @@ def test_auto_analyze_start() -> None:
     orig = rc_mod.load_config
     rc_mod.load_config = lambda: {"auto_analyze": True}
     try:
-        ok, st = _with_fake(lambda f: rc_mod._RecorderCommandMixin._maybe_start_analysis(
+        ok, st = _with_fake(lambda f: rc_mod._RecorderFinishMixin._maybe_start_analysis(
             None, os.path.join(_OUT, "transcript-202610311000@acme.txt")))
     finally:
         rc_mod.load_config = orig

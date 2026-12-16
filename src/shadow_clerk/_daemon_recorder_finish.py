@@ -11,7 +11,7 @@ from shadow_clerk.i18n import t
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.meeting_config import MeetingConfig
 from shadow_clerk._daemon_config import load_config
-from shadow_clerk._daemon_console import request_summary_from_console, start_console_for
+from shadow_clerk._daemon_console_meeting import request_summary_from_console, start_console_for
 from shadow_clerk._daemon_provisional_naming import apply_provisional
 
 logger = logging.getLogger("shadow-clerk")

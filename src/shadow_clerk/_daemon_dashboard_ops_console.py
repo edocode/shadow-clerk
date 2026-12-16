@@ -9,7 +9,8 @@ from urllib.parse import urlparse, parse_qs
 
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk.i18n import t
-from shadow_clerk._daemon_console import get_console, start_console_for
+from shadow_clerk._daemon_console import get_console
+from shadow_clerk._daemon_console_meeting import start_console_for
 from shadow_clerk._daemon_constants import FORBID_ANALYZE_FILE, MISHEARD_FILE
 from shadow_clerk._daemon_dashboard_base import (
     is_localhost_client, read_local_json_body, transcript_file, transcript_path_in)

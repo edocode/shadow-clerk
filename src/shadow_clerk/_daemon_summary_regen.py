@@ -12,7 +12,8 @@ import threading
 from typing import Any
 
 from shadow_clerk._daemon_constants import SESSION_FILE
-from shadow_clerk._daemon_console import get_console, start_console_for
+from shadow_clerk._daemon_console import get_console
+from shadow_clerk._daemon_console_meeting import start_console_for
 from shadow_clerk._transcript_name import TranscriptName
 
 logger = logging.getLogger("shadow-clerk")
