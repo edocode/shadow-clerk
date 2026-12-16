@@ -394,6 +394,8 @@ STRINGS_JA: dict[str, str] = {
     "cfg.gcal_calendar_id": "カレンダーID",
     "cfg.gcal_buffer_minutes": "開始バッファ（分）",
     "cfg.gcal_end_buffer_minutes": "終了バッファ（分）",
+    "cfg.gcal_switch_window_minutes": "切り替え判定の時間（分）",
+    "cfg.gcal_switch_max_chars": "切り替え判定の発話文字数（以下）",
     "cfg.auto_analyze": "会議開始と同時に分析を始める",
     "cfg.forbid_analyze": "分析しない話題",
     "cfg.forbid_analyze_hint": "ここに挙げた話題は AI 分析の対象外になります。空なら制限なし（どんな会話でも分析）。",

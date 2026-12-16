@@ -395,6 +395,8 @@ STRINGS_EN: dict[str, str] = {
     "cfg.gcal_calendar_id": "Calendar ID",
     "cfg.gcal_buffer_minutes": "Start Buffer (minutes)",
     "cfg.gcal_end_buffer_minutes": "End Buffer (minutes)",
+    "cfg.gcal_switch_window_minutes": "Switch check window (min)",
+    "cfg.gcal_switch_max_chars": "Switch when speech ≤ (chars)",
     "cfg.auto_analyze": "Start analysis with the meeting",
     "cfg.forbid_analyze": "Topics to leave alone",
     "cfg.forbid_analyze_hint": "Listed topics are excluded from AI analysis. Empty means no restriction.",
