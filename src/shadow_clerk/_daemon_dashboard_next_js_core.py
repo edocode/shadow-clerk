@@ -45,7 +45,7 @@ function nxToast(message,...actions){
   });
   el.classList.add('show');
   clearTimeout(nxToastTimer);
-  nxToastTimer=setTimeout(()=>el.classList.remove('show'),actions.length?8000:3000);
+  nxToastTimer=setTimeout(()=>el.classList.remove('show'),actions.length||message.includes('https://')?8000:3000);
 }
 
 /* --- SSE: 切れたら 3 秒ごとに再接続し、つながったら /api/status を取り直す --- */

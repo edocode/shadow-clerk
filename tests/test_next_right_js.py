@@ -165,6 +165,12 @@ sse('alert',{message:'議事録を生成しました: summary-20261029.md'});awa
 out.sumGenOther=els.nxRightBody.innerHTML;
 sse('alert',{message:'議事録を生成しました: '+sumName});await settle();
 out.sumGenMine=els.nxRightBody.innerHTML;
+/* alert の本文の https:// の URL はリンクにする（別タブ・opener なし）。トーストの中だけ、a と button は飛ばす */
+{const calls=[];const orig=nxLinkifyText;nxLinkifyText=(...a)=>calls.push(a);
+sse('alert',{message:'議事録を公開しました https://x.test/a/b を見てください'});await settle();nxLinkifyText=orig;
+const [root,re,mk,skip]=calls[0]||[];
+const m=[...'公開しました https://x.test/a/b。'.matchAll(re||/x/g)][0],a=m&&mk(m);
+out.urlLink={called:calls.length,root:root===els.nxToast,skip,text:m&&m[0],href:a&&a.href,target:a&&a.target,rel:a&&a.rel};}
 delete MOCK.summary[FILES.files[0]];
 /* 議事録を始められなくても、付けたボタン（名前付けの「元に戻す」）は残す */
 MOCK.sumFail=true;await nxGenSummary(FILES.files[0],['元に戻す',()=>{}]);MOCK.sumFail=false;
@@ -312,6 +318,9 @@ def main() -> None:
     check("参加者を出す", "alice, bob" in out["sumLive"], out["sumLive"][:300])
     check("今までの分で作る は POST /api/summary {file}", out["genPost"] == [["/api/summary", {"file": _DAILY}]], repr(out["genPost"]))
     check("作っている間は待ちの表示", ja["nx.sum_gen_h"] in out["sumGen"], out["sumGen"][:200])
+    check("alert の URL をトースト内でリンクにする（別タブ・noopener）", out["urlLink"] == {
+        "called": 1, "root": True, "skip": "a,button", "text": "https://x.test/a/b", "href": "https://x.test/a/b",
+        "target": "_blank", "rel": "noopener"}, repr(out["urlLink"]))
     check("ほかの議事録の alert では待ちの表示を消さない", ja["nx.sum_gen_h"] in out["sumGenOther"], out["sumGenOther"][:200])
     check("開いているファイルの議事録の alert で読み直す", ja["nx.sum_gen_h"] not in out["sumGenMine"]
           and "<h1>済</h1>" in out["sumGenMine"], out["sumGenMine"][:200])

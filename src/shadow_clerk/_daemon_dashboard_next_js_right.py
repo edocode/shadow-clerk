@@ -49,6 +49,11 @@ function nxIpaLink(m,n){
   a.addEventListener('click',e=>e.stopPropagation());  // 🔊 の行の読み上げを起こさない
   return a;
 }
+const nxUrlRe=/https:\/\/[^\s)）」』。、]+/g;
+function nxUrlLink(m){
+  const a=document.createElement('a');a.textContent=m[0];a.href=m[0];a.target='_blank';a.rel='noopener';
+  return a;
+}
 function nxLinkifyFiles(root){nxLinkifyText(root,nxFileRefRe,nxFileRefLink,'a');}
 function nxLinkifyText(root,re,mk,skip){
   if(!root)return;
@@ -279,7 +284,7 @@ function nxRightInit(){
   // 議事録の完了通知（現行と同じ alert、本文に summary-<stem>.md）。開いているファイルの議事録を名指ししたときだけ読み直す
   nxOn('alert',d=>{
     if(d.kind==='command_api_error'){if(d.message)alert(d.message);return;}
-    if(d.message)nxToast(d.message);
+    if(d.message){nxToast(d.message);nxLinkifyText(nxEl('nxToast'),nxUrlRe,nxUrlLink,'a,button');}
     const f=nxRt.file,sum=f&&f.replace(/^transcript-/,'summary-').replace(/\.txt$/,'.md');
     if(sum&&(d.message||'').includes(sum))nxLoadRight(f,false);
   });

@@ -53,7 +53,7 @@ const mkEl=()=>({textContent:'',innerHTML:'',className:'',title:'',style:{},data
   classList:{s:new Set(),add(c){this.s.add(c);},remove(c){this.s.delete(c);},
     toggle(c,f){(f===undefined?!this.s.has(c):f)?this.s.add(c):this.s.delete(c);return this.s.has(c);},contains(c){return this.s.has(c);}},
   handlers:{},addEventListener(t,f){(this.handlers[t]=this.handlers[t]||[]).push(f);},setAttribute(){},getAttribute(){return null;},
-  appendChild(c){this.children.push(c);},querySelectorAll(){return [];},querySelector(){return null;},closest(){return null;},
+  appendChild(c){this.children.push(c);},append(...c){this.children.push(...c);},replaceChildren(...c){this.children=c;},querySelectorAll(){return [];},querySelector(){return null;},closest(){return null;},
   focus(){},select(){},remove(){}});
 const els={};
 const document={getElementById:id=>els[id]||(els[id]=mkEl()),createElement:mkEl,querySelectorAll:()=>[],querySelector:()=>null,
