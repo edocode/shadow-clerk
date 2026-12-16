@@ -62,17 +62,14 @@ function flash(text, color, detail) {
   if (detail) console.log("[shadow-clerk]", detail);
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color });
-  setTimeout(() => {
-    chrome.action.setBadgeText({ text: switchBadge });
-    if (switchBadge) chrome.action.setBadgeBackgroundColor({ color: SWITCH_COLOR });
-  }, 2500);
+  // コールドスタートした worker は直前の状態を持たないので、戻すバッジは daemon に聞き直す
+  setTimeout(pollSwitch, 2500);
 }
 
 // 次の会議への切り替え待ち。daemon を 30 秒ごとに見て、バッジと通知で知らせる
 const SWITCH_ALARM = "switch-poll";
 const SWITCH_COLOR = "#1565c0";
 const NOTIFIED_KEY = "notifiedSwitchId";
-let switchBadge = "";
 
 chrome.alarms.create(SWITCH_ALARM, { periodInMinutes: 0.5 });
 chrome.runtime.onInstalled.addListener(pollSwitch);
@@ -94,7 +91,6 @@ async function pollSwitch() {
   const status = await fetchStatus();
   const notified = (await chrome.storage.session.get(NOTIFIED_KEY))[NOTIFIED_KEY] ?? null;
   const view = switchView(status, notified);
-  switchBadge = view.badge;
   chrome.action.setBadgeText({ text: view.badge });
   if (view.badge === SWITCH_BADGE) chrome.action.setBadgeBackgroundColor({ color: SWITCH_COLOR });
   if (view.clearNotify && notified) {
