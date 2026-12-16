@@ -64,6 +64,7 @@ def main() -> None:
         # 会議中でない
         r2_calls: list[str] = []
         r2 = make_recorder(tmp, r2_calls)
+        os.remove(session_file)  # 前の会議の SESSION_FILE を残さない（残っていれば復元された会議になる）
         r2.switch_meeting("単発")
         join_finish()
         check("会議中でなければ start だけ", not any(c.startswith("finish:") for c in r2_calls) and
@@ -102,6 +103,32 @@ def main() -> None:
         join_finish()
         check("switch_meeting コマンド", "次の会議" in r5.output_path and any(c.startswith("finish:") for c in r5_calls),
               repr(r5_calls))
+
+        # 再起動で復元された会議（SESSION_FILE だけあって current_session が無い）
+        for cmd in ("end_meeting", "switch_meeting 次"):
+            r6_calls: list[str] = []
+            r6 = make_recorder(tmp, r6_calls)
+            restored = os.path.join(tmp, "transcript-202612160900@復元.txt")
+            with open(restored, "w", encoding="utf-8") as f:
+                f.write("x\n")
+            with open(session_file, "w", encoding="utf-8") as f:
+                f.write(restored)
+            r6.output_path = restored
+            r6._execute_command(cmd)
+            join_finish()
+            with open(restored, encoding="utf-8") as f:
+                check(f"復元後の {cmd}: マーカー", f.read().endswith(MEETING_END_MARKER))
+            check(f"復元後の {cmd}: finish", f"finish:{restored}" in r6_calls, repr(r6_calls))
+            check(f"復元後の {cmd}: 録音先と SESSION_FILE",
+                  r6.output_path != restored and (os.path.exists(session_file) is (cmd != "end_meeting")))
+        # 何も無いときの end_meeting は何もしない
+        r7_calls: list[str] = []
+        r7 = make_recorder(tmp, r7_calls)
+        if os.path.exists(session_file):
+            os.remove(session_file)
+        r7._execute_command("end_meeting")
+        join_finish()
+        check("会議なしの end_meeting は no-op", r7_calls == [] and not os.path.exists(r7.output_path))
 
 
 if __name__ == "__main__":

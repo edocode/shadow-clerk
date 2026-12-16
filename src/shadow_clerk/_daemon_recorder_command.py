@@ -441,7 +441,8 @@ class _RecorderCommandMixin:
         """会議を閉じる（終了マーカー・録音先を戻す・セッション終了・SESSION_FILE 削除）。閉じた transcript のパス、会議中でなければ None"""
         with self.transcript_lock:  # 仮登録の保存と同じロックの中で録音先を切り替え、終了後の仮登録を残さない
             session, self.current_session = self.current_session, None
-            if session is None:
+            # 再起動で会議が復元されたときは session が無く SESSION_FILE だけが残るので、それも会議中として閉じる
+            if session is None and not os.path.exists(SESSION_FILE):
                 return None
             session_transcript = self.output_path
             with open(session_transcript, "a", encoding="utf-8") as f:
@@ -450,9 +451,10 @@ class _RecorderCommandMixin:
             self.output_path = self.args.output if self._explicit_output else self._get_default_output()
         logger.info("会議終了: %s", session_transcript)
         logger.info(t("rec.meeting_end", path=session_transcript))
-        ended = session.end()
-        logger.info("会議セッション終了: 開始=%s 終了=%s",
-                    ended.started_at.strftime("%H:%M:%S"), ended.ended_at.strftime("%H:%M:%S"))
+        if session:
+            ended = session.end()
+            logger.info("会議セッション終了: 開始=%s 終了=%s",
+                        ended.started_at.strftime("%H:%M:%S"), ended.ended_at.strftime("%H:%M:%S"))
         try:
             os.remove(SESSION_FILE)
         except FileNotFoundError:
