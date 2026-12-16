@@ -5,6 +5,7 @@
 from __future__ import annotations
 import os
 import tempfile
+import time
 
 os.environ.setdefault(
     "SHADOW_CLERK_DATA_DIR",
@@ -54,6 +55,58 @@ def _session_id(argv: list[str]) -> str:
     return argv[argv.index("--session-id") + 1] if "--session-id" in argv else ""
 
 
+def _summary(transcript: str) -> str:
+    tn = mod.TranscriptName.parse(os.path.basename(transcript))
+    assert tn is not None
+    return os.path.join(os.path.dirname(transcript), tn.summary_filename)
+
+
+def test_pending_handover(fake: _Fake, first: str, second: str) -> None:
+    """PTY に頼んだ議事録が、次の会議の起動で消されたら --resume に引き継ぐ"""
+    handed: list[tuple] = []
+    fails: list[int] = []
+    orig = mod.handoff_summary
+    mod.handoff_summary = lambda *a: handed.append(a)  # type: ignore[assignment]
+
+    def _scenario(write_summary: bool = False, keep_served: bool = True) -> None:
+        handed.clear()
+        fails.clear()
+        fake.stop()
+        mod.served.clear()
+        if os.path.exists(_summary(first)):
+            os.remove(_summary(first))
+        mod.start_console_for(first)
+        if not keep_served:
+            mod.served.clear()
+        ok = mod.request_summary_from_console(first, lambda: fails.append(1), lambda _m: None)
+        check("経路 1 で PTY に頼む", ok and not handed, repr(handed))
+        if write_summary:
+            with open(_summary(first), "w", encoding="utf-8") as f:
+                f.write("# 議事録\n")
+            now = time.time() + 1  # ファイル時刻の粒度は time.time() より粗いことがある
+            os.utime(_summary(first), (now, now))
+        mod.start_console_for(second)
+
+    try:
+        _scenario()
+        check("次の会議の起動で前の回の依頼を handoff する", len(handed) == 1 and not fails, f"{handed} {fails}")
+        check("handoff は前の回の transcript と session-id",
+              bool(handed) and handed[0][0] == first
+              and handed[0][1] == mod.served.get(os.path.basename(first)), repr(handed))
+        check("on_fail を handoff に渡す", bool(handed) and callable(handed[0][3]), repr(handed))
+        mod.start_console_for(first)
+        check("handoff した依頼は残さない（二度引き継がない）", len(handed) == 1, repr(handed))
+
+        _scenario(write_summary=True)
+        check("summary が出来ていれば引き継がない", not handed and not fails, f"{handed} {fails}")
+
+        _scenario(keep_served=False)
+        check("served が無ければ on_fail", not handed and fails == [1], f"{handed} {fails}")
+    finally:
+        mod.handoff_summary = orig  # type: ignore[assignment]
+        mod.served.clear()
+
+
 def main() -> None:
     root = os.path.join(os.environ["SHADOW_CLERK_DATA_DIR"], "meeting-layout")
     os.makedirs(root, exist_ok=True)
@@ -93,6 +146,9 @@ def main() -> None:
         mod.start_console_for(first)
         check("claude 以外には --session-id を付けない", "--session-id" not in fake.argv, str(fake.argv))
         check("claude 以外は served に残さない", os.path.basename(first) not in mod.served, str(mod.served))
+
+        cfg["ai_assistant_command"] = "claude"
+        test_pending_handover(fake, first, second)
     finally:
         mod.get_console, mod.load_config = orig
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import os
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -26,8 +27,44 @@ class ServedConsole:
     argv: list[str]
 
 
+@dataclass(frozen=True)
+class _PendingSummary:
+    """PTY に頼んで、まだ書き上がっていない議事録の依頼"""
+
+    transcript_path: str
+    out: str
+    on_fail: Callable[[], None]
+    notify: Callable[[str], None]
+    requested_at: float
+
+    def done(self) -> bool:
+        return os.path.isfile(self.out) and os.path.getmtime(self.out) >= self.requested_at
+
+
 # transcript の basename -> 起動時の記録。メモリ上のみ
 served: dict[str, ServedConsole] = {}
+# transcript の basename -> PTY に送った議事録の依頼。次の会議の起動で PTY が止まったら --resume に引き継ぐ
+_pending: dict[str, _PendingSummary] = {}
+
+
+def _publish_to(name: str) -> str | None:
+    """その回の会議設定の公開先（公開しないなら None）"""
+    tn = TranscriptName.parse(name)
+    meeting = MeetingConfig.load().resolve((tn.meeting_name if tn else "") or "")
+    return (meeting.get("publish_to") or "artifact") if meeting.get("publish") else None
+
+
+def _hand_over_pending(name: str) -> None:
+    """PTY を止めた回に書きかけの議事録依頼があれば、その回の会話を --resume して書かせる。
+    控えが無ければ on_fail（LLM 要約）に落とす——落とさないと議事録が 1 つも出来ない"""
+    if (p := _pending.pop(name, None)) is None or p.done():
+        return
+    if (rec := served.get(name)) is None:
+        logger.info("書きかけの議事録を引き継げないので LLM で作ります: %s", p.out)
+        p.on_fail()
+        return
+    logger.info("書きかけの議事録を前の回のアシスタントに引き継ぎます: %s", p.out)
+    handoff_summary(p.transcript_path, rec, _publish_to(name), p.on_fail, p.notify)
 
 
 def request_summary_from_console(transcript_path: str, on_fail: Callable[[], None],
@@ -52,14 +89,12 @@ def request_summary_from_console(transcript_path: str, on_fail: Callable[[], Non
     if console.is_running() and console.transcript == name:
         prompt, out = request
         logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
+        _pending[name] = _PendingSummary(transcript_path, out, on_fail, notify, time.time())
         console.send_after_ready(prompt + "\r")
         return True
     if (rec := served.get(name)) is None:
         return False
-    tn = TranscriptName.parse(name)
-    meeting = MeetingConfig.load().resolve((tn.meeting_name if tn else "") or "")
-    publish_to = (meeting.get("publish_to") or "artifact") if meeting.get("publish") else None
-    handoff_summary(transcript_path, rec, publish_to, on_fail, notify)
+    handoff_summary(transcript_path, rec, _publish_to(name), on_fail, notify)
     return True
 
 
@@ -94,7 +129,9 @@ def start_console_for(transcript_path: str, auto: bool = False,
     name = os.path.basename(transcript_path)
     if console.is_running() and (console.workdir != workdir or (name and console.transcript != name)):
         logger.info("AI コンソールを起動し直します (%s %s -> %s %s)", console.workdir, console.transcript, workdir, name)
+        old = console.transcript
         console.stop()
+        _hand_over_pending(old)
     session_id = str(uuid.uuid4()) if send_prompt else ""
     argv = ai.argv(refs, legacy, session_id)
     ok, _started = console.start_if_stopped(argv, workdir)
