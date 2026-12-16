@@ -283,7 +283,7 @@ class _DashboardHandlerSkillOps:
         self._send_json({"status": "ok", "language": lang})
 
     def _meeting(self) -> None:
-        """POST /api/meeting {action: start|end, name?, analyze?} — 会議を始める・終える（clerk-practice・/next の会議開始モーダル用）
+        """POST /api/meeting {action: start|end|switch|defer, name?, analyze?, event_id?} — 会議を始める・終える・次の予定へ切り替える（clerk-practice・/next の会議開始モーダル用）
 
         name が空なら start_meeting コマンドと同じく進行中の予定の名前を付ける（無ければ名前なし）。
         空でないのに使える文字が残らない名前（"///" など）はエラーにする（黙って名前なしにしない）。
@@ -291,28 +291,43 @@ class _DashboardHandlerSkillOps:
 
         /api/command は任意のコマンドを通すので skill には使わせない。開始は会議中なら、終了は会議中でなければ
         何もしない（会議の外で end_meeting を通すと、日付のファイルに終了の印が書かれる）
+
+        switch / defer は切り替え待ち（GCalMonitor.pending_switch）への返事。待ちが無ければエラー。
+        event_id（空でない文字列）は予定に紐づけて始めるときだけ付く。会議中に付けるのはエラー
+        （recorder は紐づけの結果を見ないので、呼ぶ前に弾く）
         """
         data = read_local_json_body(self, "meeting")
         if data is None:
             return
         action, in_meeting = data.get("action"), os.path.exists(SESSION_FILE)
         if action == "start":
-            raw, analyze = data.get("name", ""), data.get("analyze")
+            raw, analyze, event_id = data.get("name", ""), data.get("analyze"), data.get("event_id")
             if not (isinstance(raw, str) and len(raw) <= _MAX_MEETING_NAME_CHARS) or not isinstance(analyze, (bool, type(None))):
                 self._send_json({"status": "error",
                                  "message": "name must be a string up to 100 characters and analyze a boolean, null or omitted"})
+                return
+            if event_id is not None and not (isinstance(event_id, str) and event_id):
+                self._send_json({"status": "error", "message": "event_id must be a non-empty string or omitted"})
+                return
+            if event_id and in_meeting:
+                self._send_json({"status": "error", "message": "a meeting is already running"})
                 return
             name = sanitize_meeting_name(raw)
             if raw and not name:
                 self._send_json({"status": "error", "message": "name has no usable characters"})
                 return
             if not in_meeting:
-                self.recorder.start_meeting(name or self.recorder.calendar_meeting_name(), analyze=analyze)
+                self.recorder.start_meeting(name or self.recorder.calendar_meeting_name(), analyze=analyze, event_id=event_id)
+        elif action in ("switch", "defer"):
+            gcal = getattr(self, "gcal_monitor", None)
+            if not (gcal and (gcal.accept_switch() if action == "switch" else gcal.defer_switch())):
+                self._send_json({"status": "error", "message": "no pending switch"})
+                return
         elif action == "end":
             if in_meeting:
                 self.recorder._execute_command("end_meeting")
         else:
-            self._send_json({"status": "error", "message": "action must be start or end"})
+            self._send_json({"status": "error", "message": "action must be start, end, switch or defer"})
             return
         path = self.recorder.output_path
         tn = TranscriptName.parse(os.path.basename(path))

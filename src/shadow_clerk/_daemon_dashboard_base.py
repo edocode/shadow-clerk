@@ -446,6 +446,7 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
             "asr_backend": self.recorder.transcriber._backend,
             "asr_model_id": self.recorder.transcriber._loaded_model_id or self.recorder.transcriber.model_size,
             "gcal_enabled": self.__class__.gcal_monitor is not None,
+            "pending_switch": ps.to_dict() if (gm := self.__class__.gcal_monitor) and (ps := gm.pending_switch()) else None,
             # 分析ボタンの開始/停止表示に使う。console の SSE は状態が
             # 変わったときしか飛ばないので、後から開いたページにも届く
             # 定期取得のこちらに載せる
