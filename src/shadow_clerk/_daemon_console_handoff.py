@@ -47,8 +47,10 @@ def handoff_argv(served: ServedConsole, prompt: str, publish_to: str | None) -> 
         i = argv.index("--session-id")
         del argv[i:i + 2]
     argv += ["-p", "--resume", served.session_id, "--permission-mode", "acceptEdits", "--output-format", "json"]
-    if publish_to:
-        argv += ["--allowedTools", *PUBLISH_TOOLS[publish_to]]
+    if publish_to and (tools := PUBLISH_TOOLS.get(publish_to)) is None:
+        logger.warning("未知の公開先なので公開用のツールを許可しません: %s", publish_to)
+    elif publish_to:
+        argv += ["--allowedTools", *tools]
     return [*argv, "--", prompt]
 
 
@@ -73,9 +75,14 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
                                   env=get_console().child_env(),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=HANDOFF_TIMEOUT_SEC, check=False)
-        except (subprocess.TimeoutExpired, OSError) as e:
+        except subprocess.TimeoutExpired as e:
             logger.warning("前の回のアシスタントが議事録を書けませんでした: %s", e)
             on_fail()
+            return
+        except Exception as e:  # pylint: disable=broad-except
+            logger.warning("前の回のアシスタントが議事録を書けませんでした: %s", e, exc_info=e)
+            if not os.path.isfile(out):
+                on_fail()
             return
         if proc.returncode != 0 or not os.path.isfile(out):
             logger.warning("前の回のアシスタントが議事録を書けませんでした (exit=%s): %s",
@@ -86,12 +93,16 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
             result = str(json.loads(proc.stdout).get("result") or "")
         except (ValueError, AttributeError):
             result = ""
-        if url := (m.group(0) if (m := _URL.search(result)) else ""):
-            notify(t("dash.alert_summary_done_link", name=name, url=url))
-        elif publish_to:
-            notify(t("dash.alert_summary_publish_failed", name=name))
-        else:
-            notify(t("dash.alert_summary_done", name=name))
+        url = m.group(0) if (m := _URL.search(result)) else ""
+        try:
+            if url:
+                notify(t("dash.alert_summary_done_link", name=name, url=url))
+            elif publish_to:
+                notify(t("dash.alert_summary_publish_failed", name=name))
+            else:
+                notify(t("dash.alert_summary_done", name=name))
+        except Exception as e:  # pylint: disable=broad-except
+            logger.warning("議事録の完了通知に失敗: %s", e, exc_info=e)
 
     th = threading.Thread(target=_run, name="summary-handoff", daemon=True)
     th.start()

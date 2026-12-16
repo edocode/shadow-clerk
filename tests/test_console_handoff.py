@@ -45,19 +45,24 @@ def _summary_path(transcript: str) -> str:
 
 
 def _run(returncode: int = 0, result: str = "", write_summary: bool = True,
-         timeout: bool = False) -> Callable[..., subprocess.CompletedProcess]:
+         timeout: bool = False, oserror: bool = False,
+         stdout: str | None = None) -> Callable[..., subprocess.CompletedProcess]:
     def fake(argv: list[str], **kw: object) -> subprocess.CompletedProcess:
         _run.calls.append((argv, kw))  # type: ignore[attr-defined]
         if timeout:
             raise subprocess.TimeoutExpired(argv, 900)
+        if oserror:
+            raise FileNotFoundError("claude")
         if write_summary:
             with open(_summary_path(FIRST), "w", encoding="utf-8") as f:
                 f.write("# 議事録\n")
-        return subprocess.CompletedProcess(argv, returncode, json.dumps({"result": result}), "")
+        out = json.dumps({"result": result}) if stdout is None else stdout
+        return subprocess.CompletedProcess(argv, returncode, out, "")
     return fake
 
 
-def _handoff(publish_to: str | None, **run: object) -> tuple[list[str], int, list]:
+def _handoff(publish_to: str | None, notify: Callable[[str], None] | None = None,
+             **run: object) -> tuple[list[str], int, list]:
     if os.path.exists(_summary_path(FIRST)):
         os.remove(_summary_path(FIRST))
     _run.calls = []  # type: ignore[attr-defined]
@@ -66,7 +71,8 @@ def _handoff(publish_to: str | None, **run: object) -> tuple[list[str], int, lis
     orig = ho.subprocess.run
     ho.subprocess.run = _run(**run)  # type: ignore[assignment,arg-type]
     try:
-        ho.handoff_summary(FIRST, SERVED, publish_to, lambda: fails.append(1), notes.append).join(5)
+        th = ho.handoff_summary(FIRST, SERVED, publish_to, lambda: fails.append(1), notify or notes.append)
+        th.join(5)
     finally:
         ho.subprocess.run = orig  # type: ignore[assignment]
     return notes, len(fails), _run.calls  # type: ignore[attr-defined]
@@ -121,6 +127,34 @@ def test_failures() -> None:
     check("終了コード ≠ 0 は on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
     notes, fails, _ = _handoff("artifact", timeout=True)
     check("TimeoutExpired は on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
+    notes, fails, _ = _handoff("artifact", oserror=True)
+    check("OSError は on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
+    notes, fails, _ = _handoff(None, stdout="not json")
+    check("JSON でない stdout でも summary があれば完了の通知", fails == 0 and len(notes) == 1, f"{fails} {notes}")
+
+
+def test_unexpected_errors() -> None:
+    plain = ho.handoff_argv(SERVED, "PROMPT", "bogus")
+    check("未知の publish_to でも例外にしない（許可ツールなし）", "--allowedTools" not in plain, str(plain))
+    notes, fails, calls = _handoff("bogus", result="作りました")
+    check("未知の publish_to でも議事録は書かせる", len(calls) == 1 and fails == 0 and len(notes) == 1,
+          f"{calls} {fails} {notes}")
+
+    console = get_console()
+
+    def _boom() -> dict[str, str]:
+        raise RuntimeError("child_env")
+    console.child_env = _boom  # type: ignore[method-assign]
+    try:
+        notes, fails, _ = _handoff("artifact")
+    finally:
+        del console.child_env
+    check("想定外の例外（child_env）でも on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
+
+    def _bad_notify(_m: str) -> None:
+        raise RuntimeError("notify")
+    notes, fails, _ = _handoff(None, notify=_bad_notify)
+    check("summary が出来た後の通知失敗では on_fail しない", fails == 0, str(fails))
 
 
 class _Console:
@@ -179,6 +213,7 @@ def main() -> None:
     test_publish_without_url()
     test_no_publish()
     test_failures()
+    test_unexpected_errors()
     test_routes()
     print(f"\n{sum(results)}/{len(results)} passed")
     raise SystemExit(0 if all(results) else 1)
