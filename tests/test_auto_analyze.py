@@ -293,7 +293,7 @@ def test_start_meeting_without_analysis() -> None:
 def test_summary_goes_to_console_when_running() -> None:
     """コンソールが走っていれば議事録はそちらに頼み、LLM は回さない"""
     asked, spawned = [], []
-    with _patched(rf, request_summary_from_console=lambda p: asked.append(p) or True):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: asked.append(p) or True):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": True}, "/tmp/t.txt")
@@ -304,7 +304,7 @@ def test_summary_goes_to_console_when_running() -> None:
 def test_summary_falls_back_to_llm() -> None:
     """コンソールが走っていなければ従来どおり LLM で作る（作られないのが最悪）"""
     spawned = []
-    with _patched(rf, request_summary_from_console=lambda p: False):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: False):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": True}, "/tmp/t.txt")
@@ -314,7 +314,7 @@ def test_summary_falls_back_to_llm() -> None:
 
 def test_summary_via_console_can_be_turned_off() -> None:
     asked, spawned = [], []
-    with _patched(rf, request_summary_from_console=lambda p: asked.append(p) or True):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: asked.append(p) or True):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": False}, "/tmp/t.txt")
@@ -326,7 +326,7 @@ def test_summary_via_console_can_be_turned_off() -> None:
 def test_summary_console_failure_falls_back() -> None:
     """依頼が例外を投げても議事録が消えない"""
     spawned = []
-    def _boom(_p): raise RuntimeError("boom")
+    def _boom(_p, _f, _n): raise RuntimeError("boom")
     with _patched(rf, request_summary_from_console=_boom):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)

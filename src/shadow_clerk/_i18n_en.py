@@ -103,6 +103,8 @@ STRINGS_EN: dict[str, str] = {
     "dash.alert_cmd_api_error": 'Recognized "{text}", but API command matching failed. No command was executed. Check the API connection.',
     "dash.alert_cmd_fail": "Could not recognize command: {text}",
     "dash.alert_summary_done": "Summary generated: {name}",
+    "dash.alert_summary_done_link": "Summary generated: {name}  {url}",
+    "dash.alert_summary_publish_failed": "Summary generated, but it could not be published: {name}",
     "dash.transcript_not_found": "Transcript not found",
     "dash.summary_generation_started": "Summary generation started",
     "dash.detect_language": "Detection Lang",

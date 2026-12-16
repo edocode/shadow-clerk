@@ -3,13 +3,16 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_console import get_console
+from shadow_clerk._daemon_console_handoff import handoff_summary, summary_request
 from shadow_clerk._transcript_layout import TranscriptLayout
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.ai_assistant import AiAssistantConfig
+from shadow_clerk.domain.meeting_config import MeetingConfig
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -27,28 +30,36 @@ class ServedConsole:
 served: dict[str, ServedConsole] = {}
 
 
-def request_summary_from_console(transcript_path: str) -> bool:
-    """走っている AI コンソールに議事録の作成を頼む。
+def request_summary_from_console(transcript_path: str, on_fail: Callable[[], None],
+                                 notify: Callable[[str], None]) -> bool:
+    """議事録の作成を、その回を見ていた AI アシスタントに頼む。
 
     スキルは「議事録の作成はユーザーの指示を待つ」設計だが、その門は
     アシスタントが勝手に終了を判断して作り始めるのを防ぐためのもの。
     shadow-clerk は end_meeting を確かに知っているので、ここから送る依頼は
     ユーザーの指示にあたる。
 
-    コンソールが走っていなければ False を返す。呼び出し側は従来の LLM 要約に
-    落とすこと——落とさないと議事録が 1 つも出来ない。
+    1. コンソールがこの transcript を見ている → PTY に頼む
+    2. この回の session-id を控えていて、コンソールは別の回に移った／止まった
+       → `claude -p --resume` で裏で書かせる（公開設定があれば公開も）。失敗したら on_fail
+    3. それ以外 → False。呼び出し側は従来の LLM 要約に落とすこと——落とさないと議事録が 1 つも出来ない
     """
+    name = os.path.basename(transcript_path)
+    request = summary_request(transcript_path)
+    if request is None:
+        return False
     console = get_console()
-    if not console.is_running():
+    if console.is_running() and console.transcript == name:
+        prompt, out = request
+        logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
+        console.send_after_ready(prompt + "\r")
+        return True
+    if (rec := served.get(name)) is None:
         return False
-    tn = TranscriptName.parse(os.path.basename(transcript_path))
-    if tn is None:
-        return False
-    out = os.path.join(os.path.dirname(transcript_path), tn.summary_filename)
-    prompt = (f"会議が終了しました。{transcript_path} の議事録を作成し、"
-              f"{out} に書いてください。")
-    logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
-    console.send_after_ready(prompt + "\r")
+    tn = TranscriptName.parse(name)
+    meeting = MeetingConfig.load().resolve((tn.meeting_name if tn else "") or "")
+    publish_to = (meeting.get("publish_to") or "artifact") if meeting.get("publish") else None
+    handoff_summary(transcript_path, rec, publish_to, on_fail, notify)
     return True
 
 

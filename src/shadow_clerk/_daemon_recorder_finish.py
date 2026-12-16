@@ -33,24 +33,29 @@ class _RecorderFinishMixin:
     def _start_auto_summary(self, config: dict, transcript_path: str) -> None:
         """議事録を誰に作らせるか決める。
 
-        AI コンソールが走っていればそちらに頼む——会議を生で見ていて過去回も
+        その回を見ていた AI アシスタントがいればそちらに頼む——会議を生で見ていて過去回も
         読んでいるぶん質が上がるうえ、shadow-clerk 側の LLM と二重に作られない。
-        走っていなければ従来どおり LLM で作る。落とさないと議事録が 1 つも
+        次の回に切り替わった後なら、前の回の会話を裏で再開して書かせる（request_summary_from_console）。
+        頼めない・裏で失敗したときは従来どおり LLM で作る。落とさないと議事録が 1 つも
         出来ないので、フォールバックは必須。
         """
+        def _llm() -> None:
+            logger.info("自動要約開始: provider=%s", config.get("llm_provider", "claude"))
+            threading.Thread(target=self._auto_summarize, args=(transcript_path,),
+                             name="auto-summary", daemon=True).start()
+
+        def _notify(message: str) -> None:
+            if hasattr(self, "_file_watcher"):
+                self._file_watcher._broadcast("alert", json.dumps({"message": message}, ensure_ascii=False))
+
         if config.get("auto_summary_via_console"):
             try:
-                if request_summary_from_console(transcript_path):
+                if request_summary_from_console(transcript_path, _llm, _notify):
                     return
-                logger.info("AI コンソールが走っていないので LLM で議事録を作ります")
+                logger.info("議事録を頼める AI アシスタントがいないので LLM で議事録を作ります")
             except Exception as e:  # pylint: disable=broad-except
                 logger.warning("AI コンソールへの議事録依頼に失敗: %s", e, exc_info=e)
-        logger.info("自動要約開始: provider=%s", config.get("llm_provider", "claude"))
-        threading.Thread(
-            target=self._auto_summarize,
-            args=(transcript_path,),
-            name="auto-summary", daemon=True,
-        ).start()
+        _llm()
 
     def _maybe_start_analysis(self, transcript_path: str) -> bool:
         """AI アシスタントを起動して初期プロンプトを送る。

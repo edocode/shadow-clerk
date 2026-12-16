@@ -103,6 +103,8 @@ STRINGS_JA: dict[str, str] = {
     "dash.alert_cmd_api_error": '音声「{text}」は認識しましたが、API でのコマンド判定に失敗しました。コマンドは実行していません。API の接続状態を確認してください。',
     "dash.alert_cmd_fail": "コマンドを聞き取れませんでした: {text}",
     "dash.alert_summary_done": "議事録を生成しました: {name}",
+    "dash.alert_summary_done_link": "議事録を生成しました: {name}  {url}",
+    "dash.alert_summary_publish_failed": "議事録は作成しましたが、公開できませんでした: {name}",
     "dash.transcript_not_found": "transcript が見つかりません",
     "dash.summary_generation_started": "要約生成を開始しました",
     "dash.detect_language": "検出言語",
