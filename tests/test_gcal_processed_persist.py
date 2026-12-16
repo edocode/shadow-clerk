@@ -37,7 +37,6 @@ def _monitor() -> tuple[gm.GCalMonitor, list[str]]:
     sent: list[str] = []
     mon = gm.GCalMonitor({})
     mon._send_command = sent.append  # type: ignore[method-assign]
-    mon._wait_for_silence = lambda *a, **k: True  # type: ignore[method-assign]
     return mon, sent
 
 

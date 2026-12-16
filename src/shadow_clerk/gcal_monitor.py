@@ -12,13 +12,14 @@ import json
 import logging
 import os
 import threading
-import time
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 from shadow_clerk import DATA_DIR
+from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_constants import SESSION_FILE
 from shadow_clerk._atomic_file import atomic_write_json
 from shadow_clerk._transcript_name import TranscriptName, sanitize_meeting_name as _sanitize_name
+from shadow_clerk.domain.meeting_switch import PendingSwitch, QuietRule
 
 logger = logging.getLogger("shadow-clerk.gcal")
 
@@ -27,6 +28,8 @@ _SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 
 # ポーリング間隔 (秒)
 _POLL_INTERVAL = 60
+
+_T = TypeVar("_T")
 
 
 def _get_credentials(credentials_file: str, token_file: str) -> Any:
@@ -57,14 +60,18 @@ def _get_credentials(credentials_file: str, token_file: str) -> Any:
     return creds
 
 
-def _session_is_meeting(meeting_name: str) -> bool:
-    """SESSION_FILE の会議セッションが meeting_name（サニタイズ済み）の会議か。読めなければ False。"""
+def _session_transcript() -> str | None:
+    """SESSION_FILE にある現在の会議の transcript のパス。会議中でなければ None"""
     try:
         with open(SESSION_FILE, encoding="utf-8") as f:
-            path = f.read().strip()
+            return f.read().strip() or None
     except OSError:
-        return False
-    parsed = TranscriptName.parse(os.path.basename(path)) if path else None
+        return None
+
+
+def _session_is_meeting(path: str, meeting_name: str) -> bool:
+    """会議セッションの transcript path が meeting_name（サニタイズ済み）の会議か"""
+    parsed = TranscriptName.parse(os.path.basename(path))
     return parsed is not None and parsed.meeting_name == meeting_name
 
 
@@ -159,6 +166,13 @@ def _parse_event_time(event_time: dict) -> datetime.datetime | None:
     return None  # 終日イベントはスキップ
 
 
+def _view_times(view: dict) -> tuple[datetime.datetime | None, datetime.datetime | None]:
+    """_event_view の start / end を UTC-naive にする（終日なら None）"""
+    def parse(key: str) -> datetime.datetime | None:
+        return _parse_event_time({"dateTime": view[key]}) if "T" in view.get(key, "") else None
+    return parse("start"), parse("end")
+
+
 def _event_view(event: dict, status: str) -> dict:
     """ダッシュボード向けのイベント表現。meeting は start_meeting が使う会議名"""
     start, end = event.get("start", {}), event.get("end", {})
@@ -181,12 +195,18 @@ _PROCESSED_KEEP = datetime.timedelta(days=1)
 class GCalMonitor:
     """Google Calendar を定期ポーリングして meeting コマンドを自動送信するスレッド"""
 
-    def __init__(self, config: dict[str, Any], recorder: Any = None) -> None:
+    def __init__(self, config: dict[str, Any], recorder: Any = None,
+                 on_switch_change: Callable[[PendingSwitch | None], None] | None = None) -> None:
         self._config = config
         self._recorder = recorder
+        self._on_switch_change = on_switch_change
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
-        # 処理済みイベント ID のセット {event_id: "started" | "ended"}
+        # _processed・切り替え待ち・_mark を守る。recorder の transcript_lock より先に取る
+        self._lock = threading.RLock()
+        # 次の予定へ切り替える確認待ち（1 つだけ）
+        self._pending: PendingSwitch | None = None
+        # 処理済みイベント ID のセット {event_id: "started" | "ended" | "skipped"}
         self._processed: dict[str, str] = {}
         # event_id -> イベント終了時刻 (UTC naive ISO)。掃除用に processed と一緒に永続化する
         self._ends: dict[str, str] = {}
@@ -207,7 +227,7 @@ class GCalMonitor:
             with open(PROCESSED_FILE, encoding="utf-8") as f:
                 events = json.load(f)["events"]
             loaded = {k: (v["state"], v["end"]) for k, v in events.items()
-                      if v["state"] in ("started", "ended")}
+                      if v["state"] in ("started", "ended", "skipped")}
         except FileNotFoundError:
             return
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -231,6 +251,8 @@ class GCalMonitor:
         """イベントの処理状態を記録し、変更をファイルへ保存する"""
         self._processed[event_id] = state
         self._ends[event_id] = end_dt.isoformat()
+        self._last_events = [{**v, "status": state} if v.get("id") == event_id else v
+                             for v in self._last_events]
         self._prune_processed(datetime.datetime.utcnow())
         body = {"version": _PROCESSED_VERSION, "events": {
             k: {"state": v, "end": self._ends[k]} for k, v in self._processed.items()}}
@@ -259,14 +281,92 @@ class GCalMonitor:
         """現在時刻に進行中のイベントを返す（_last_events から）。"""
         now_utc = datetime.datetime.utcnow()
         for event in self._last_events:
-            try:
-                start_dt = _parse_event_time({"dateTime": event["start"]}) if "T" in event.get("start", "") else None
-                end_dt = _parse_event_time({"dateTime": event["end"]}) if "T" in event.get("end", "") else None
-            except Exception:
-                continue
+            start_dt, end_dt = _view_times(event)
             if start_dt and end_dt and start_dt <= now_utc < end_dt:
                 return event
         return None
+
+    def _find_event(self, event_id: str) -> dict | None:
+        return next((e for e in self._last_events if e.get("id") == event_id), None)
+
+    def get_event_attendees(self, event_id: str) -> list[str]:
+        """予定 event_id の参加予定者。予定が無ければ空リスト"""
+        event = self._find_event(event_id)
+        return list(event.get("attendees") or []) if event else []
+
+    def pending_switch(self) -> PendingSwitch | None:
+        return self._pending
+
+    def _notifying(self, fn: Callable[[], _T]) -> _T:
+        """fn を _lock の中で実行し、切り替え待ちが変わったらロックの外で on_switch_change に知らせる"""
+        with self._lock:
+            before = self._pending
+            result = fn()
+            after = self._pending
+        if after != before and self._on_switch_change:
+            self._on_switch_change(after)
+        return result
+
+    def accept_switch(self) -> bool:
+        """切り替え待ちがあれば今すぐ切り替えて True"""
+        def run() -> bool:
+            if self._pending is None:
+                return False
+            self._switch(self._pending, datetime.datetime.utcnow())
+            return True
+        return self._notifying(run)
+
+    def defer_switch(self) -> bool:
+        """切り替え待ちがあれば deferred（確認を止める。文字数判定の自動切り替えは続く）にして True"""
+        def run() -> bool:
+            if self._pending is None:
+                return False
+            self._pending = self._pending.defer()
+            return True
+        return self._notifying(run)
+
+    def claim(self, event_id: str) -> bool:
+        """予定から会議を始めたとき、その予定を開始済みにする（予定の開始時刻に二重に始めない）。知らない予定なら False"""
+        def run() -> bool:
+            if (event := self._find_event(event_id)) is None:
+                return False
+            now_utc = datetime.datetime.utcnow()
+            self._begin(event_id, _view_times(event)[1] or now_utc, now_utc)
+            logger.info("会議開始 (予定を選んで開始): %s (%s)", event.get("summary", ""), event_id)
+            return True
+        return self._notifying(run)
+
+    def _begin(self, event_id: str, end_dt: datetime.datetime, now_utc: datetime.datetime) -> None:
+        """予定 event_id の会議が始まったと記録する。
+
+        前の会議の予定（started）は ended、開始時刻を過ぎた未処理の別の予定は skipped にし
+        （あとで元の予定へ戻す確認を出さない）、切り替え待ちを捨てる。これから始まる予定はそのまま
+        """
+        for eid in [k for k, v in self._processed.items() if v == "started" and k != event_id]:
+            try:
+                prev_end = datetime.datetime.fromisoformat(self._ends[eid])
+            except (KeyError, ValueError):
+                prev_end = now_utc
+            self._mark(eid, "ended", prev_end)
+        for view in list(self._last_events):
+            eid = view.get("id", "")
+            start_dt, view_end = _view_times(view)
+            if (eid != event_id and eid not in self._processed and start_dt and view_end
+                    and start_dt <= now_utc):
+                self._mark(eid, "skipped", view_end)
+                logger.info("重なる予定をスキップ: %s (%s)", view.get("summary", ""), eid)
+        self._mark(event_id, "started", end_dt)
+        self._pending = None
+
+    def _switch(self, pending: PendingSwitch, now_utc: datetime.datetime) -> None:
+        self._send_command(f"switch_meeting {pending.meeting}")
+        self._begin(pending.event_id, _parse_event_time({"dateTime": pending.end}) or now_utc, now_utc)
+        logger.info("次の会議へ切り替え: %s (%s)", pending.summary, pending.event_id)
+
+    @staticmethod
+    def _is_quiet(path: str | None) -> bool:
+        """現在の会議の直近の発話が少ないか（会議中でなければ True）。transcript の時刻はローカル"""
+        return path is None or QuietRule.from_config(load_config()).is_quiet(path, datetime.datetime.now())
 
     def get_ongoing_event_name(self) -> str | None:
         """現在時刻に進行中のイベントがあればサニタイズ済みの名前を返す。なければ None。"""
@@ -297,30 +397,6 @@ class GCalMonitor:
         if self._thread:
             self._thread.join(timeout=5)
         logger.info("Google Calendar モニター停止")
-
-    def _has_recent_speech(self, silence_seconds: float = 3.0) -> bool:
-        """直近 silence_seconds 秒以内に VAD が音声を検出していれば True。"""
-        if self._recorder is None:
-            return False
-        last = getattr(self._recorder, "last_in_speech_time", 0.0)
-        return last > 0 and time.time() - last < silence_seconds
-
-    def _wait_for_silence(self, total_sec: int = 20, min_trailing_sec: int = 15) -> bool:
-        """total_sec 秒間 1 秒おきに音声を確認し、末尾の連続無音が min_trailing_sec 秒以上なら True を返す。
-        デーモン停止要求があれば即 True を返す（切り替えを進める）。
-        """
-        samples: list[bool] = []  # True = 無音
-        for _ in range(total_sec):
-            if self._stop_event.wait(1.0):
-                return True
-            samples.append(not self._has_recent_speech())
-        trailing = 0
-        for s in reversed(samples):
-            if s:
-                trailing += 1
-            else:
-                break
-        return trailing >= min_trailing_sec
 
     def _send_command(self, cmd: str) -> None:
         if self._recorder is None:
@@ -357,31 +433,18 @@ class GCalMonitor:
                 logger.warning("gcal ポーリングエラー: %s", e)
             self._stop_event.wait(_POLL_INTERVAL)
 
-    def _another_meeting_ongoing(self, events: list, exclude_id: str,
-                                 now_utc: datetime.datetime, end_buffer_min: int) -> bool:
-        """exclude_id 以外に「start_meeting 送信済みで終了時刻が未来」のイベントがあるか。
-
-        start_meeting は開始 buffer 分前に先行送信されるため、開始時刻ではなく
-        「started 済みか」で判定する（現在のセッションはそのイベントのもの）。
-        """
-        for e in events:
-            eid = e.get("id", "")
-            if eid == exclude_id or self._processed.get(eid) != "started":
-                continue
-            en = _parse_event_time(e.get("end", {}))
-            if en is not None and now_utc < en + datetime.timedelta(minutes=end_buffer_min):
-                return True
-        return False
-
     def _poll(self, service: Any, calendar_id: str, buffer_min: int, end_buffer_min: int) -> None:
         now_utc = datetime.datetime.utcnow()
-        next_poll = now_utc + datetime.timedelta(seconds=_POLL_INTERVAL)
         # 本日の全予定を表示するため time_max を今日の終わり（UTC翌日0時）まで拡張
         today_start_utc = datetime.datetime(now_utc.year, now_utc.month, now_utc.day)
         end_of_today_utc = today_start_utc + datetime.timedelta(days=1)
         lookahead_minutes = max(120, int((end_of_today_utc - now_utc).total_seconds() / 60))
         events = _fetch_events(service, calendar_id, now_utc, lookahead_minutes)
+        self._notifying(lambda: self._process(events, now_utc, today_start_utc, buffer_min, end_buffer_min))
 
+    def _process(self, events: list[dict], now_utc: datetime.datetime, today_start_utc: datetime.datetime,
+                 buffer_min: int, end_buffer_min: int) -> None:
+        next_poll = now_utc + datetime.timedelta(seconds=_POLL_INTERVAL)
         # ダッシュボード向けキャッシュ更新
         # 本日の全イベント（開始済み含む）＋未来・処理済みを保持
         self._last_events = [
@@ -397,56 +460,52 @@ class GCalMonitor:
                 )
             )
         ]
+        self._drop_stale_pending(events, now_utc)
 
         for event in events:
             event_id = event.get("id", "")
-            summary = event.get("summary", "meeting")
-            sanitized = _sanitize_name(summary)
-
             start_dt = _parse_event_time(event.get("start", {}))
             end_dt = _parse_event_time(event.get("end", {}))
-
-            if start_dt is None or end_dt is None:
-                continue  # 終日イベントはスキップ
-
-            # 「開始 buffer_min 分前」が今〜次回ポーリングの間に入るなら start_meeting
-            # また、すでに進行中 (start_dt <= now < end_dt) で未処理なら即 start_meeting
+            if start_dt is None or end_dt is None or event_id in self._processed:
+                continue  # 終日イベント・処理済み
+            # 「開始 buffer_min 分前」が今〜次回ポーリングの間に入るか、すでに進行中なら開始トリガー
             trigger_start = start_dt - datetime.timedelta(minutes=buffer_min)
             is_upcoming = now_utc <= trigger_start <= next_poll or trigger_start <= now_utc <= start_dt
             is_ongoing = start_dt <= now_utc < end_dt
-            if (is_upcoming or is_ongoing) and self._processed.get(event_id) not in ("started", "ended"):
-                # 別の会議が started 状態のまま継続中なら、会話が途切れるまで待つ
-                if self._another_meeting_ongoing(events, event_id, now_utc, end_buffer_min):
-                    if not self._wait_for_silence():
-                        logger.info("会議開始延期（前の会議の会話が継続中）: %s (%s)", summary, event_id)
-                        continue
-                if _session_is_meeting(sanitized):
-                    # デーモン再起動でセッションが復元済み: 二重に transcript を作らない
-                    self._mark(event_id, "started", end_dt)
-                    logger.info("会議開始検出 (セッション継続中のため送信なし): %s (%s)", summary, event_id)
-                else:
-                    self._send_command(f"start_meeting {sanitized}")
-                    self._mark(event_id, "started", end_dt)
-                    logger.info("会議開始検出 (%s): %s (%s)", "進行中" if is_ongoing else "予定", summary, event_id)
+            if not (is_upcoming or is_ongoing):
+                continue
+            summary = event.get("summary", "meeting")
+            sanitized = _sanitize_name(summary)
+            if (path := _session_transcript()) is None:
+                self._send_command(f"start_meeting {sanitized}")
+                self._begin(event_id, end_dt, now_utc)
+                logger.info("会議開始検出 (%s): %s (%s)", "進行中" if is_ongoing else "予定", summary, event_id)
+            elif _session_is_meeting(path, sanitized):
+                # デーモン再起動でセッションが復元済み: 二重に transcript を作らない
+                self._begin(event_id, end_dt, now_utc)
+                logger.info("会議開始検出 (セッション継続中のため送信なし): %s (%s)", summary, event_id)
+            else:
+                self._offer_switch(event, start_dt, end_dt)
 
-            # 終了トリガー: end_dt を過ぎたら end_meeting を試みる
-            # ただし直近1分間に会話があれば延期（次回ポーリングで再チェック）
+        if self._pending is not None and self._is_quiet(_session_transcript()):
+            self._switch(self._pending, now_utc)
+
+        # 終了トリガー: end_dt + end_buffer_min を過ぎたら end_meeting。直近の発話が多ければ次回に延期
+        for event in events:
+            event_id = event.get("id", "")
+            end_dt = _parse_event_time(event.get("end", {}))
+            if end_dt is None or self._processed.get(event_id) != "started":
+                continue
             trigger_end = end_dt + datetime.timedelta(minutes=end_buffer_min)
-            if (now_utc <= trigger_end <= next_poll or end_dt <= now_utc <= trigger_end or now_utc > trigger_end):
-                if self._processed.get(event_id) == "started":
-                    if self._another_meeting_ongoing(events, event_id, now_utc, end_buffer_min):
-                        # back-to-back 会議: 後続会議の start_meeting で現在のセッションは
-                        # 既に切り替わっている。引数なし end_meeting を送ると後続会議の
-                        # セッションを誤終了させるため、送信せず ended 扱いにする
-                        self._mark(event_id, "ended", end_dt)
-                        logger.info("会議終了 (後続会議が進行中のため end_meeting 送信なし): %s (%s)",
-                                    summary, event_id)
-                    elif not self._wait_for_silence():
-                        logger.info("会議終了延期（会話継続中）: %s (%s)", summary, event_id)
-                    else:
-                        self._send_command("end_meeting")
-                        self._mark(event_id, "ended", end_dt)
-                        logger.info("会議終了検出: %s (%s)", summary, event_id)
+            if not (now_utc <= trigger_end <= next_poll or end_dt <= now_utc):
+                continue
+            summary = event.get("summary", "meeting")
+            if not self._is_quiet(_session_transcript()):
+                logger.info("会議終了延期（会話継続中）: %s (%s)", summary, event_id)
+                continue
+            self._send_command("end_meeting")
+            self._mark(event_id, "ended", end_dt)
+            logger.info("会議終了検出: %s (%s)", summary, event_id)
 
         # 開始済みの予定がカレンダーから消えた（削除・離れた日時への移動）: 終了トリガーが
         # 二度と来ないので、ここで会議を終える。消えたまま録音を会議ファイルに続け、
@@ -454,9 +513,7 @@ class GCalMonitor:
         # ここには来ない（空の events を「全部消えた」と誤解しない）
         present = {e.get("id", "") for e in events}
         for event_id in [k for k, v in self._processed.items() if v == "started" and k not in present]:
-            # back-to-back で次の会議が始まっていればセッションはもう切り替わっている
-            if not self._another_meeting_ongoing(events, event_id, now_utc, end_buffer_min):
-                self._send_command("end_meeting")
+            self._send_command("end_meeting")
             try:
                 end_dt = datetime.datetime.fromisoformat(self._ends[event_id])
             except (KeyError, ValueError):
@@ -465,6 +522,40 @@ class GCalMonitor:
             logger.info("会議終了 (予定がカレンダーから消えた): %s", event_id)
 
         self._prune_processed(now_utc)
+
+    def _drop_stale_pending(self, events: list[dict], now_utc: datetime.datetime) -> None:
+        """切り替え待ちの予定がカレンダーから消えた・終了時刻を過ぎたら待ちを捨てる"""
+        if (pending := self._pending) is None:
+            return
+        event = next((e for e in events if e.get("id", "") == pending.event_id), None)
+        end_dt = _parse_event_time(event.get("end", {})) if event else None
+        if event is None:
+            self._pending = None
+            logger.info("切り替え待ちの予定がカレンダーから消えた: %s", pending.event_id)
+        elif end_dt is not None and now_utc >= end_dt:
+            self._mark(pending.event_id, "ended", end_dt)  # 始めずに終わった予定
+            self._pending = None
+            logger.info("切り替え待ちのまま予定が終わった: %s (%s)", pending.summary, pending.event_id)
+
+    def _offer_switch(self, event: dict, start_dt: datetime.datetime, end_dt: datetime.datetime) -> None:
+        """別の会議の最中に予定 event の開始トリガーが来た: 切り替え待ちに入る。
+
+        待ちが既にあれば後に始まる方を残し、もう一方は skipped にする
+        """
+        event_id = event.get("id", "")
+        if (pending := self._pending) is not None:
+            if pending.event_id == event_id:
+                return
+            if (_parse_event_time({"dateTime": pending.start}) or start_dt) >= start_dt:
+                self._mark(event_id, "skipped", end_dt)
+                logger.info("切り替え待ちの予定のほうが後に始まるためスキップ: %s", event_id)
+                return
+            self._mark(pending.event_id, "skipped",
+                       _parse_event_time({"dateTime": pending.end}) or end_dt)
+            logger.info("切り替え待ちを後に始まる予定で置き換え: %s -> %s", pending.event_id, event_id)
+        view = _event_view(event, "pending")
+        self._pending = PendingSwitch(event_id, view["meeting"], view["summary"], view["start"], view["end"])
+        logger.info("切り替え待ち (前の会議が継続中): %s (%s)", view["summary"], event_id)
 
 
 def run_auth(credentials_file: str, token_file: str | None = None) -> Any:
