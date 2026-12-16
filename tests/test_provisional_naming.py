@@ -6,7 +6,7 @@ import os
 from test_speaker_api import LINES, MTG, TR, _H, _Rec, _p, _read, isolated, meeting  # noqa: F401
 from shadow_clerk.i18n import t
 from shadow_clerk._daemon_provisional_naming import apply_provisional, provisional_path, read_provisional
-from shadow_clerk._daemon_recorder_command import _RecorderCommandMixin
+from shadow_clerk._daemon_recorder_finish import _RecorderFinishMixin
 from shadow_clerk._daemon_voice_sidecar import read_voices
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore
 from shadow_clerk.domain.provisional_naming import ProvisionalNaming
@@ -112,12 +112,12 @@ def test_apply_keeps_what_failed(monkeypatch) -> None:
 
 
 def test_finish_meeting_applies_before_summary(monkeypatch) -> None:
-    import shadow_clerk._daemon_recorder_command as cmd_mod
+    import shadow_clerk._daemon_recorder_finish as cmd_mod
     order: list[str] = []
     monkeypatch.setattr(cmd_mod, "apply_provisional", lambda rec, path: order.append("apply"))
     monkeypatch.setattr(cmd_mod, "load_config", lambda: {"auto_summary": True})
 
-    class _R(_RecorderCommandMixin):
+    class _R(_RecorderFinishMixin):
         def _start_auto_summary(self, config: dict, path: str) -> None:
             order.append("summary")
     _R()._finish_meeting(_p(MTG))

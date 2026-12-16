@@ -16,7 +16,6 @@ from shadow_clerk.i18n import t
 from shadow_clerk._transcript_layout import TranscriptLayout
 from shadow_clerk._transcript_name import TranscriptName, sanitize_meeting_name
 from shadow_clerk.domain import MEETING_END_MARKER, MeetingSession, meeting_start_marker
-from shadow_clerk.domain.meeting_config import MeetingConfig
 from shadow_clerk._daemon_constants import (
     SESSION_FILE,
     VOICE_CMD_PREFIX, VOICE_CMD_SUFFIX, VOICE_COMMANDS,
@@ -24,8 +23,6 @@ from shadow_clerk._daemon_constants import (
     pynput_keyboard, _HAS_PYNPUT, evdev, _ecodes, _HAS_EVDEV,
 )
 from shadow_clerk._daemon_config import load_config, get_translation_provider, _builtin_command_descs
-from shadow_clerk._daemon_console import request_summary_from_console, start_console_for
-from shadow_clerk._daemon_provisional_naming import apply_provisional
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -164,10 +161,13 @@ class _RecorderCommandMixin:
                         {"message": t("dash.alert_cmd_fail", text=text.strip())},
                         ensure_ascii=False))
 
-    def _save_attendees_for_session(self, transcript_path: str) -> None:
-        """gcal 連携が有効かつ進行中イベントがあれば、参加予定者を JSON で保存する。"""
+    def _save_attendees_for_session(self, transcript_path: str, event_id: str | None = None) -> None:
+        """gcal 連携が有効なら、参加予定者を JSON で保存する。event_id があればその予定、無ければ進行中の予定から取る。"""
         gcal = getattr(self, "gcal_monitor", None)
-        attendees = gcal.get_ongoing_event_attendees() if gcal else []
+        if gcal is None:
+            attendees = []
+        else:
+            attendees = gcal.get_event_attendees(event_id) if event_id else gcal.get_ongoing_event_attendees()
         if not attendees:
             return
         tn = TranscriptName.parse(os.path.basename(transcript_path))
@@ -180,121 +180,6 @@ class _RecorderCommandMixin:
             logger.info("参加予定者を保存: %s (%d名)", out_path, len(attendees))
         except OSError as e:
             logger.warning("参加予定者の保存に失敗: %s", e)
-
-    def _finish_meeting(self, transcript_path: str) -> None:
-        """会議終了後の仕上げ。本登録は翻訳の終わりを待つことがあるので、コマンドのスレッドを止めないよう別スレッドで"""
-        if (message := apply_provisional(self, transcript_path)) and hasattr(self, "_file_watcher"):
-            self._file_watcher._broadcast("provisional_applied", json.dumps(
-                {"message": t("dash.alert_provisional_applied", message=message),
-                 "file": os.path.basename(transcript_path)}, ensure_ascii=False))
-        config = load_config()
-        if config.get("auto_summary"):
-            self._start_auto_summary(config, transcript_path)
-
-    def _start_auto_summary(self, config: dict, transcript_path: str) -> None:
-        """議事録を誰に作らせるか決める。
-
-        AI コンソールが走っていればそちらに頼む——会議を生で見ていて過去回も
-        読んでいるぶん質が上がるうえ、shadow-clerk 側の LLM と二重に作られない。
-        走っていなければ従来どおり LLM で作る。落とさないと議事録が 1 つも
-        出来ないので、フォールバックは必須。
-        """
-        if config.get("auto_summary_via_console"):
-            try:
-                if request_summary_from_console(transcript_path):
-                    return
-                logger.info("AI コンソールが走っていないので LLM で議事録を作ります")
-            except Exception as e:  # pylint: disable=broad-except
-                logger.warning("AI コンソールへの議事録依頼に失敗: %s", e, exc_info=e)
-        logger.info("自動要約開始: provider=%s", config.get("llm_provider", "claude"))
-        threading.Thread(
-            target=self._auto_summarize,
-            args=(transcript_path,),
-            name="auto-summary", daemon=True,
-        ).start()
-
-    def _maybe_start_analysis(self, transcript_path: str) -> bool:
-        """AI アシスタントを起動して初期プロンプトを送る。
-
-        この回の指定（MeetingSession.analyze）、会議ごとの設定の analyze の順に、オン / オフが決まっていれば
-        それに、どちらも未指定なら auto_analyze に従う（オフの会議ではスキルも監視に入らないので、立てても空回りする）。
-        起動に失敗しても会議そのものは続けたいので、例外は外に出さない。
-        """
-        session = getattr(self, "current_session", None)
-        analyze = session.analyze if session is not None and session.file_path == transcript_path else None
-        if analyze is None:
-            tn = TranscriptName.parse(os.path.basename(transcript_path))
-            analyze = MeetingConfig.load().resolve((tn.meeting_name or "") if tn else "")["analyze"]
-        if not (load_config().get("auto_analyze") if analyze is None else analyze):
-            logger.info("AI 分析しない会議なので、アシスタントを起動しません: %s", transcript_path)
-            return False
-        try:
-            return bool(start_console_for(transcript_path, auto=True))
-        except Exception as e:  # pylint: disable=broad-except
-            logger.warning("AI Console の自動起動に失敗: %s", e, exc_info=e)
-            return False
-
-    def _auto_summarize(self, transcript_path: str) -> None:
-        """会議終了時に自動で議事録を生成する"""
-        basename = os.path.basename(transcript_path)
-        tn = TranscriptName.parse(basename)
-        if tn is None:
-            logger.warning("_auto_summarize: TranscriptName パース失敗: %s", basename)
-            return
-        summary_path = os.path.join(os.path.dirname(transcript_path), tn.summary_filename)
-        summary_name = tn.summary_filename
-
-        # summary_source に応じてソースファイルを切り替え
-        # - "transcript": 強制的に transcript
-        # - "translate":  強制的に translation（無ければ transcript にフォールバック）
-        # - None (未指定): translation があれば translation、無ければ transcript
-        config = load_config()
-        source_path = transcript_path
-        summary_source = config.get("summary_source")
-        if summary_source in ("translate", None):
-            lang = config.get("translate_language", "ja")
-            tr_name = tn.translation_filename(lang)
-            tr_path = os.path.join(os.path.dirname(transcript_path), tr_name)
-            if os.path.exists(tr_path):
-                source_path = tr_path
-                logger.info("summary_source=%s: 翻訳ファイル使用: %s",
-                            summary_source or "auto", tr_name)
-            elif summary_source == "translate":
-                logger.warning("summary_source=translate: 翻訳ファイル未検出、transcript にフォールバック: %s", tr_name)
-
-        # 既存 summary があれば --existing で渡す
-        cmd = [
-            sys.executable, "-m", "shadow_clerk.llm_client",
-            "summarize", "--mode", "full",
-            "--file", source_path,
-            "--output", summary_path,
-        ]
-
-        src_name = os.path.basename(source_path)
-        logger.info("要約実行: provider=api, %s → %s", src_name, summary_name)
-        logger.info(t("rec.auto_summary_start", src=src_name, dst=summary_name))
-
-        try:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=600,
-                cwd=os.path.dirname(os.path.abspath(__file__)),
-            )
-            if result.returncode == 0:
-                logger.info("自動要約完了: %s", summary_path)
-                logger.info(t("rec.auto_summary_done", name=summary_name))
-                if hasattr(self, "_file_watcher"):
-                    self._file_watcher._broadcast("alert", json.dumps(
-                        {"message": t("dash.alert_summary_done", name=summary_name)},
-                        ensure_ascii=False))
-            else:
-                logger.warning("自動要約失敗: %s", result.stderr.strip())
-                logger.info(t("rec.auto_summary_fail", error=result.stderr.strip()[:100]))
-        except subprocess.TimeoutExpired:
-            logger.warning("自動要約タイムアウト")
-            logger.info(t("rec.auto_summary_timeout"))
-        except Exception as e:
-            logger.warning("自動要約エラー: %s", e)
 
     def _resolve_pynput_key(self, key_name: str) -> Any | None:
         """config の voice_command_key 文字列を pynput のキーオブジェクトに変換"""
@@ -528,13 +413,16 @@ class _RecorderCommandMixin:
             logger.info("gcal 進行中イベントを会議名に割り当て: %s", name)
         return name
 
-    def start_meeting(self, meeting_name: str, analyze: bool | None = None) -> None:
+    def start_meeting(self, meeting_name: str, analyze: bool | None = None, event_id: str | None = None) -> None:
         """会議を始める（meeting_name は sanitize_meeting_name 済み、空なら名前なし）。
 
         analyze はこの回だけの AI 分析の指定で、会議ごとの設定より優先する（None なら設定に従う）。
         False なら auto_analyze が有効でも AI アシスタントを起動しない。語学の練習（clerk-practice）は
-        talk の Claude が自分で Advice / Analysis を書くので、アシスタントを立てると記入が二重になる
+        talk の Claude が自分で Advice / Analysis を書くので、アシスタントを立てると記入が二重になる。
+        event_id はカレンダーの予定から始めるときの ID で、その予定を「始めた」と記録し、参加予定者もその予定から取る
         """
+        if event_id and (gcal := getattr(self, "gcal_monitor", None)):
+            gcal.claim(event_id)
         now = datetime.datetime.now()
         with self.transcript_lock:
             self.output_path = self._transcript_path(TranscriptName(now.strftime("%Y%m%d%H%M"), meeting_name).filename)
@@ -545,9 +433,43 @@ class _RecorderCommandMixin:
             f.write(self.output_path)
         logger.info("会議開始: %s", self.output_path)
         logger.info(t("rec.meeting_start", path=self.output_path))
-        self._save_attendees_for_session(self.output_path)
+        self._save_attendees_for_session(self.output_path, event_id)
         if analyze is not False:
             self._maybe_start_analysis(self.output_path)
+
+    def _close_meeting(self) -> str | None:
+        """会議を閉じる（終了マーカー・録音先を戻す・セッション終了・SESSION_FILE 削除）。閉じた transcript のパス、会議中でなければ None"""
+        with self.transcript_lock:  # 仮登録の保存と同じロックの中で録音先を切り替え、終了後の仮登録を残さない
+            session, self.current_session = self.current_session, None
+            if session is None:
+                return None
+            session_transcript = self.output_path
+            with open(session_transcript, "a", encoding="utf-8") as f:
+                f.write(MEETING_END_MARKER)
+            # 明示的 output 指定の場合はその値に戻す、そうでなければ現在日付のデフォルト
+            self.output_path = self.args.output if self._explicit_output else self._get_default_output()
+        logger.info("会議終了: %s", session_transcript)
+        logger.info(t("rec.meeting_end", path=session_transcript))
+        ended = session.end()
+        logger.info("会議セッション終了: 開始=%s 終了=%s",
+                    ended.started_at.strftime("%H:%M:%S"), ended.ended_at.strftime("%H:%M:%S"))
+        try:
+            os.remove(SESSION_FILE)
+        except FileNotFoundError:
+            pass
+        return session_transcript
+
+    def _spawn_finish(self, transcript_path: str) -> None:
+        """仮登録した話者を本登録してから、auto_summary で議事録を生成（別スレッド）"""
+        threading.Thread(target=self._finish_meeting, args=(transcript_path,),
+                         name="finish-meeting", daemon=True).start()
+
+    def switch_meeting(self, meeting_name: str, event_id: str | None = None) -> None:
+        """前の会議を閉じて次の会議を始める。次を始めてから前の仕上げに回す（仕上げは時間がかかる）"""
+        prev = self._close_meeting()
+        self.start_meeting(meeting_name, event_id=event_id)
+        if prev:
+            self._spawn_finish(prev)
 
     def _execute_command(self, cmd: str) -> None:
         """コマンド文字列をパースして実行"""
@@ -572,29 +494,12 @@ class _RecorderCommandMixin:
             parts = cmd.split(None, 1)
             self.start_meeting(sanitize_meeting_name(parts[1]) if len(parts) > 1 else self.calendar_meeting_name())
 
+        elif cmd.startswith("switch_meeting "):
+            self.switch_meeting(sanitize_meeting_name(cmd.split(None, 1)[1]))
+
         elif cmd == "end_meeting":
-            marker = MEETING_END_MARKER
-            with self.transcript_lock:  # 仮登録の保存と同じロックの中で録音先を切り替え、終了後の仮登録を残さない
-                session_transcript = self.output_path
-                with open(session_transcript, "a", encoding="utf-8") as f:
-                    f.write(marker)
-                # 明示的 output 指定の場合はその値に戻す、そうでなければ現在日付のデフォルト
-                self.output_path = self.args.output if self._explicit_output else self._get_default_output()
-                session, self.current_session = self.current_session, None
-            logger.info("会議終了: %s", session_transcript)
-            logger.info(t("rec.meeting_end", path=session_transcript))
-            if session:
-                ended = session.end()
-                logger.info("会議セッション終了: 開始=%s 終了=%s",
-                            ended.started_at.strftime("%H:%M:%S"),
-                            ended.ended_at.strftime("%H:%M:%S"))
-            try:
-                os.remove(SESSION_FILE)
-            except FileNotFoundError:
-                pass
-            # 仮登録した話者を本登録してから、auto_summary で議事録を生成
-            threading.Thread(target=self._finish_meeting, args=(session_transcript,),
-                             name="finish-meeting", daemon=True).start()
+            if prev := self._close_meeting():
+                self._spawn_finish(prev)
 
         elif cmd.startswith("set_model "):
             model_size = cmd.split(None, 1)[1].strip()
