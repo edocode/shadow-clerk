@@ -78,6 +78,8 @@ shadow-clerk application running on the user's own computer.
 | Permission | Why |
 |---|---|
 | `activeTab` | Capture the visible tab with `chrome.tabs.captureVisibleTab`, only after the user opens the popup and presses "This tab" |
+| `alarms` | Check the shadow-clerk daemon on this computer every 30 seconds for a pending meeting switch |
+| `notifications` | Show one local notification when shadow-clerk is asking whether to switch to the next meeting |
 | `storage` | Remember the shadow-clerk address (host and port) set on the options page |
 | Host permission `http://127.0.0.1/*`, `http://localhost/*` | Send the screenshot to the shadow-clerk daemon on this computer. No other host is contacted |
 

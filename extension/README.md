@@ -26,6 +26,15 @@ image. The badge on the icon reports the result.
 | `－` (yellow) | Saved, but nothing was being recorded, so no transcript line |
 | `!` (red) | Failed. See the extension's service worker console |
 
+## Meeting switch notice
+
+When the next calendar meeting starts while another is being recorded, the daemon
+asks before switching. The extension polls `GET /api/status` every 30 seconds
+(`chrome.alarms`) and, while a switch is pending, shows `⇄` (blue) on the icon and
+one desktop notification per event. Clicking the notification brings the dashboard
+tab forward (or opens it). The badge clears once the question is answered or
+deferred; it is blank while the daemon is unreachable.
+
 ## Install
 
 1. Open `chrome://extensions`
