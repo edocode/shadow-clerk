@@ -71,7 +71,8 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
         try:
             proc = subprocess.run(handoff_argv(served, prompt, publish_to), cwd=served.workdir,
                                   env=get_console().child_env(),
-                                  capture_output=True, text=True, timeout=HANDOFF_TIMEOUT_SEC, check=False)
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=HANDOFF_TIMEOUT_SEC, check=False)
         except (subprocess.TimeoutExpired, OSError) as e:
             logger.warning("前の回のアシスタントが議事録を書けませんでした: %s", e)
             on_fail()
