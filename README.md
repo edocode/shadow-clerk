@@ -451,7 +451,11 @@ gcal_token_file: null         # Saved token (null=DATA_DIR/gcal_token.json)
 gcal_calendar_id: primary     # Calendar to watch
 gcal_buffer_minutes: 2        # Send start_meeting this many minutes before an event starts
 gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
+gcal_switch_window_minutes: 3 # Back-to-back meetings: look at the last N minutes of speech ...
+gcal_switch_max_chars: 30     # ... and switch on its own when it is at most N characters
 ```
+
+**Back-to-back meetings.** When the next event starts while another meeting is still being recorded, shadow-clerk does not cut the first one off. The dashboard asks whether to end the current meeting and switch (**Switch** / **Keep going**); the browser extension also shows a `⇄` badge and a desktop notification. If nobody answers, it switches by itself as soon as the last `gcal_switch_window_minutes` minutes held at most `gcal_switch_max_chars` characters of speech (**Keep going** only stops the question; the automatic switch still happens). Switching closes the previous meeting properly (pending speaker names are applied, and the minutes are written) before the next one starts. The AI assistant is restarted for each meeting, so a conversation never spans two meetings; the previous meeting's minutes are written in the background by its own assistant (resumed from its session), and published too if that meeting is set to publish. This background resume works only when the assistant is `claude`; with any other assistant, and whenever it fails, the configured LLM writes them instead. Events skipped by a switch are marked `skipped` in `gcal_processed.json` and are not offered again. The **▶ Start meeting** dialog lists the events in progress and the next one starting within 30 minutes, so you can start one by hand; the meeting is then tied to that event (its invitees become the expected attendees, and it is not started a second time at its start time).
 
 See [docs/google-calendar-setup.md](https://github.com/edocode/shadow-clerk/blob/main/docs/google-calendar-setup.md) for full setup instructions including how to obtain `credentials.json` from Google Cloud Console.
 
@@ -859,7 +863,7 @@ The skill uses these localhost-only endpoints, which you can also call yourself:
 
 | Endpoint | Body / query | Effect |
 |---|---|---|
-| `POST /api/meeting` | `{"action": "start", "name": "…", "analyze": false}` or `{"action": "end"}` | Start or end a meeting; `analyze: false` skips the AI assistant even with `auto_analyze`; an empty name takes the ongoing calendar event's name, and a name with no usable characters (e.g. `///`) is an error |
+| `POST /api/meeting` | `{"action": "start", "name": "…", "analyze": false, "event_id": "…"}`, `{"action": "end"}`, `{"action": "switch"}` or `{"action": "defer"}` | Start or end a meeting; `analyze: false` skips the AI assistant even with `auto_analyze`; an empty name takes the ongoing calendar event's name, and a name with no usable characters (e.g. `///`) is an error. `event_id` starts it from a calendar event (an error while a meeting is running). `switch` / `defer` answer a pending [back-to-back switch](#optional-google-calendar-integration) (`pending_switch` in `/api/status`); an error if nothing is pending. Errors are HTTP 200 with `{"status": "error", "message": …}` |
 | `POST /api/mute` | `{"source": "mic" or "monitor", "muted": true}` | Same as the mute buttons; returns `previous` |
 | `POST /api/generated` | `{"kind": "advice" or "analysis", "mode": "replace" or "append", "text": "…"}` | Write the current transcript's advice/analysis (up to 20,000 characters) |
 | `GET /api/meeting-history` | `?meeting=…&count=3&tail=15` | `tail` (0–50) adds the last lines of each past transcript |
@@ -907,7 +911,7 @@ clerk-util summarize --mode update                 # Update minutes from the tra
 clerk-util summarize 20260425 --mode full          # A given date
 ```
 
-When `auto_summary` is on and the [AI Console](#ai-console) is running at meeting end, the minutes are written by the assistant in the console instead (`auto_summary_via_console`, on by default); otherwise the configured LLM writes them.
+When `auto_summary` is on and the [AI Console](#ai-console) is running at meeting end, the minutes are written by the assistant in the console instead (`auto_summary_via_console`, on by default); otherwise the configured LLM writes them. The assistant is restarted for each meeting; when you switch to the next meeting, the previous meeting's minutes are written in the background by that meeting's own assistant (resumed with `claude -p --resume`), falling back to the configured LLM if that fails. Only `claude` can be resumed this way; with other assistants the configured LLM writes the previous meeting's minutes.
 
 Minutes are saved next to their transcript as `summary-YYYYMMDD.md` (`summary-YYYYMMDDHHMM@Title.md` for a meeting; see [File structure](#file-structure)). Put a `summary_template.md` in the data directory to use your own minutes format.
 
@@ -946,7 +950,7 @@ An AI assistant (`claude` or `codex`) can run inside a PTY on the dashboard's **
 
 ### Browser screenshots
 
-A small Chrome extension in [`extension/`](https://github.com/edocode/shadow-clerk/tree/main/extension) captures the visible tab — a shared screen in a browser meeting, say — or, through the daemon, the whole screen, saves the image in the data directory, and adds a `[画面]` line to the transcript being recorded, so the image sits on the same timeline as the speech. Load it unpacked from `chrome://extensions`; see [extension/README.md](https://github.com/edocode/shadow-clerk/blob/main/extension/README.md) for installation, settings and what gets written.
+A small Chrome extension in [`extension/`](https://github.com/edocode/shadow-clerk/tree/main/extension) captures the visible tab — a shared screen in a browser meeting, say — or, through the daemon, the whole screen, saves the image in the data directory, and adds a `[画面]` line to the transcript being recorded, so the image sits on the same timeline as the speech. Load it unpacked from `chrome://extensions`; see [extension/README.md](https://github.com/edocode/shadow-clerk/blob/main/extension/README.md) for installation, settings and what gets written. Since 1.3.0 it also asks for the `alarms` and `notifications` permissions: it checks the daemon's `/api/status` every 30 seconds and, while a [back-to-back meeting switch](#optional-google-calendar-integration) is waiting for an answer, shows a `⇄` badge and one notification (clicking it brings the dashboard forward).
 
 ## Configuration
 
@@ -1045,7 +1049,7 @@ The data directory (the source layout is in [SPEC.md](https://github.com/edocode
   .env                                 # API key (SHADOW_CLERK_API_KEY)
   daemon.log / daemon.pid              # Daemon log and PID
   gcal_token.json                      # Google Calendar OAuth token (created by gcal-auth)
-  gcal_processed.json                  # Calendar events already started/ended (survives daemon restarts)
+  gcal_processed.json                  # Calendar events already started/ended/skipped (survives daemon restarts)
   wespeaker_cache/                     # Speaker diarization ONNX model (downloaded on first use)
   speaker_names.json                   # Names, groups and colors of speakers (no voice data)
   voiceprints.json                     # Voiceprints (speaker_enrollment, after naming)

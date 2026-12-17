@@ -18,10 +18,12 @@ os.makedirs(DATA, exist_ok=True)
 os.environ.setdefault("SHADOW_CLERK_DATA_DIR", DATA)
 
 from shadow_clerk import _daemon_recorder_command as rc  # noqa: E402
+from shadow_clerk import _daemon_recorder_finish as rf  # noqa: E402
 from shadow_clerk import _daemon_dashboard_ops_console as oc  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops_console import _DashboardHandlerConsoleOps  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops_skill import _DashboardHandlerSkillOps as Ops  # noqa: E402
 from shadow_clerk._daemon_recorder_command import _RecorderCommandMixin  # noqa: E402
+from shadow_clerk._daemon_recorder_finish import _RecorderFinishMixin  # noqa: E402
 
 results: list[bool] = []
 
@@ -31,7 +33,7 @@ def check(label: str, ok: bool, detail: str = "") -> None:
     results.append(ok)
 
 
-class _Host(_RecorderCommandMixin):
+class _Host(_RecorderCommandMixin, _RecorderFinishMixin):
     """_maybe_start_analysis だけを呼ぶための最小の器"""
 
     def __init__(self) -> None:
@@ -53,7 +55,7 @@ def _patched(mod: object, **attrs: object) -> Iterator[None]:
 
 @contextmanager
 def _patch(auto: bool, starter) -> Iterator[_Host]:
-    with _patched(rc, load_config=lambda: {"auto_analyze": auto}, start_console_for=starter):
+    with _patched(rf, load_config=lambda: {"auto_analyze": auto}, start_console_for=starter):
         yield _Host()
 
 
@@ -123,7 +125,7 @@ def test_meeting_analyze_overrides_auto() -> None:
         del os.environ["MEETING_CONFIG"]
 
 
-class _MeetingHost(_RecorderCommandMixin):
+class _MeetingHost(_RecorderCommandMixin, _RecorderFinishMixin):
     """start_meeting の配線だけを見るための最小の器"""
 
     def __init__(self, output_dir: str) -> None:
@@ -189,7 +191,7 @@ def test_session_override() -> None:
     try:
         for name, analyze, want in (("雑談", True, True), ("週次定例", False, False)):
             calls: list[str] = []
-            with _patched(rc, load_config=lambda: {"auto_analyze": False},
+            with _patched(rf, load_config=lambda: {"auto_analyze": False},
                           start_console_for=lambda p, auto=False, calls=calls: calls.append(p) or True):
                 host = _MeetingHost(DATA)
                 host.start_meeting(name, analyze=analyze)
@@ -225,7 +227,7 @@ class _ConsoleStart(_DashboardHandlerConsoleOps):
 
 def test_manual_start_clears_off_override() -> None:
     """開始モーダルで外した会議でも、あとから手で頼んだら resolve は監視する側を返す"""
-    with _patched(rc, load_config=lambda: {"auto_analyze": True}, start_console_for=lambda p, auto=False: True):
+    with _patched(rf, load_config=lambda: {"auto_analyze": True}, start_console_for=lambda p, auto=False: True):
         host = _MeetingHost(DATA)
         host.start_meeting("週次定例", analyze=False)
     check("手で頼む前の resolve は false", _resolve(host, "週次定例") is False)
@@ -247,7 +249,7 @@ def test_manual_start_overrides_config_off() -> None:
         f.write("meetings:\n  - pattern: 雑談\n    analyze: false\n")
     os.environ["MEETING_CONFIG"] = cfg
     try:
-        with _patched(rc, load_config=lambda: {"auto_analyze": True}, start_console_for=lambda p, auto=False: True):
+        with _patched(rf, load_config=lambda: {"auto_analyze": True}, start_console_for=lambda p, auto=False: True):
             host = _MeetingHost(DATA)
             host.start_meeting("雑談")
         check("会議設定オフで手で頼む前の resolve は false", _resolve(host, "雑談") is False)
@@ -291,7 +293,7 @@ def test_start_meeting_without_analysis() -> None:
 def test_summary_goes_to_console_when_running() -> None:
     """コンソールが走っていれば議事録はそちらに頼み、LLM は回さない"""
     asked, spawned = [], []
-    with _patched(rc, request_summary_from_console=lambda p: asked.append(p) or True):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: asked.append(p) or True):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": True}, "/tmp/t.txt")
@@ -302,7 +304,7 @@ def test_summary_goes_to_console_when_running() -> None:
 def test_summary_falls_back_to_llm() -> None:
     """コンソールが走っていなければ従来どおり LLM で作る（作られないのが最悪）"""
     spawned = []
-    with _patched(rc, request_summary_from_console=lambda p: False):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: False):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": True}, "/tmp/t.txt")
@@ -312,7 +314,7 @@ def test_summary_falls_back_to_llm() -> None:
 
 def test_summary_via_console_can_be_turned_off() -> None:
     asked, spawned = [], []
-    with _patched(rc, request_summary_from_console=lambda p: asked.append(p) or True):
+    with _patched(rf, request_summary_from_console=lambda p, f, n: asked.append(p) or True):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": False}, "/tmp/t.txt")
@@ -324,8 +326,8 @@ def test_summary_via_console_can_be_turned_off() -> None:
 def test_summary_console_failure_falls_back() -> None:
     """依頼が例外を投げても議事録が消えない"""
     spawned = []
-    def _boom(_p): raise RuntimeError("boom")
-    with _patched(rc, request_summary_from_console=_boom):
+    def _boom(_p, _f, _n): raise RuntimeError("boom")
+    with _patched(rf, request_summary_from_console=_boom):
         host = _Host()
         host._auto_summarize = lambda p: spawned.append(p)
         host._start_auto_summary({"auto_summary_via_console": True}, "/tmp/t.txt")

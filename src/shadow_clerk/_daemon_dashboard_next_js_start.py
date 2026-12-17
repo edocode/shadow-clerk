@@ -4,7 +4,7 @@ from __future__ import annotations
 # 「変更」は会議ごとの設定モーダル（_daemon_dashboard_next_js_mtgcfg.py の nxOpenMeetingSettings）を開き、閉じたら戻ってくる
 _NEXT_JS_START = r"""
 /* --- 会議の開始・終了 --- */
-const nxSt={auto:false,analyze:null,cfg:null,lang:'auto',seq:0};
+const nxSt={auto:false,analyze:null,cfg:null,lang:'auto',seq:0,pick:null,adhoc:'',cands:null};
 let nxStTimer=null;
 /* AI アシスタントのチェックの初期値: 会議の analyze がオン / オフならそれ、未指定なら auto_analyze */
 function nxStInitial(analyze,auto){return analyze==null?!!auto:analyze;}
@@ -59,19 +59,55 @@ function nxStSetLang(lang){
   }
   sel.value=lang;
 }
+/* 候補: 進行中（時刻つきで start<=now<end、重なれば全部）と、30 分以内に始まる最も早い 1 件。status は見ない
+   （飛ばした予定を手で始めてもよい） */
+function nxStCandidates(events,nowMs){
+  const timed=(events||[]).filter(e=>e.summary&&String(e.start||'').includes('T')),at=e=>Date.parse(e.start);
+  return {ongoing:timed.filter(e=>at(e)<=nowMs&&nowMs<Date.parse(e.end)),
+    soon:timed.filter(e=>nowMs<at(e)&&at(e)<=nowMs+30*60e3).sort((a,b)=>at(a)-at(b))[0]||null};
+}
+/* 既定の選択: 進行中のうち開始が最も遅いもの → 近い将来 → null（adhoc） */
+function nxStDefault(c){
+  return c.ongoing.reduce((a,e)=>!a||Date.parse(e.start)>=Date.parse(a.start)?e:a,null)||c.soon;
+}
+/* 予定（null なら adhoc）を選ぶ。名前の入力欄は adhoc のときだけ使える */
+function nxStPick(ev){
+  nxSt.pick=ev;
+  const inp=nxEl('nxStName');
+  inp.disabled=!!ev;inp.value=ev?ev.meeting:nxSt.adhoc;
+  return nxStLoadCfg();
+}
+function nxStCandRow(ev,label){
+  const row=document.createElement('label'),r=document.createElement('input'),d=document.createElement('div');
+  row.className='radio';r.type='radio';r.name='nxStPick';r.checked=nxSt.pick===ev;
+  r.addEventListener('change',()=>nxStPick(ev));
+  d.textContent=label;row.append(r,d);
+  return row;
+}
+function nxRenderStCands(){
+  const c=nxSt.cands,box=nxEl('nxStCands'),now=Date.now();
+  box.hidden=!c||!(c.ongoing.length||c.soon);
+  if(box.hidden){box.replaceChildren();return;}
+  const span=e=>nxExHmOf(e.start)+'–'+nxExHmOf(e.end)+'  ';
+  box.replaceChildren(
+    ...c.ongoing.map(e=>nxStCandRow(e,e.meeting+'  '+span(e)+I18N['nx.st_cands_ongoing'])),
+    ...(c.soon?[nxStCandRow(c.soon,c.soon.meeting+'  '+span(c.soon)+nxFmt('nx.st_cands_soon',{min:Math.ceil((Date.parse(c.soon.start)-now)/60e3)}))]:[]),
+    nxStCandRow(null,I18N['nx.st_cands_adhoc']));
+}
 async function nxOpenStart(){
   nxSt.lang=(nxState.status&&nxState.status.language)||'auto';
   nxStSetLang(nxSt.lang);
-  nxEl('nxStName').value='';nxEl('nxStCal').textContent='';
+  nxSt.adhoc='';nxSt.pick=null;nxSt.cands=null;nxEl('nxStName').value='';nxEl('nxStName').disabled=false;nxRenderStCands();
   nxModal('nxStModal',true);
   [nxSt.auto]=await Promise.all([nxAutoAnalyze(),nxExLoadCal()]);
-  const ev=nxCalAtMs(Date.now());
-  if(ev&&!nxEl('nxStName').value){nxEl('nxStName').value=ev.summary;nxEl('nxStCal').textContent=I18N['nx.st_cal'];}
-  await nxStLoadCfg();
-  nxEl('nxStName').focus();
+  nxSt.cands=nxStCandidates(nxExCal,Date.now());
+  nxSt.pick=nxStDefault(nxSt.cands);
+  nxRenderStCands();
+  await nxStPick(nxSt.pick);
+  if(!nxSt.pick)nxEl('nxStName').focus();
 }
 function nxOnStName(){
-  nxEl('nxStCal').textContent='';
+  nxSt.adhoc=nxEl('nxStName').value;
   clearTimeout(nxStTimer);
   nxStTimer=setTimeout(nxStLoadCfg,300);
 }
@@ -82,6 +118,7 @@ function nxOnStName(){
 async function nxStStart(){
   const name=nxEl('nxStName').value.trim(),checked=nxEl('nxStAssist').checked,lang=nxEl('nxStLang').value;
   const body={action:'start',name};
+  if(nxSt.pick)body.event_id=nxSt.pick.id;
   if(checked!==nxStInitial(nxSt.analyze,nxSt.auto))body.analyze=checked;
   nxModal('nxStModal',false);
   await nxFetchStatus();

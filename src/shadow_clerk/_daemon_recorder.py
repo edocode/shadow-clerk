@@ -4,11 +4,12 @@ from __future__ import annotations
 import os
 from shadow_clerk._daemon_recorder_capture import _RecorderCaptureMixin
 from shadow_clerk._daemon_recorder_command import _RecorderCommandMixin
+from shadow_clerk._daemon_recorder_finish import _RecorderFinishMixin
 from shadow_clerk._daemon_recorder_transcribe import _RecorderTranscribeMixin
 from shadow_clerk._daemon_recorder_translate import _RecorderTranslateMixin
 
 
-class Recorder(_RecorderCaptureMixin, _RecorderCommandMixin,
+class Recorder(_RecorderCaptureMixin, _RecorderCommandMixin, _RecorderFinishMixin,
                _RecorderTranscribeMixin, _RecorderTranslateMixin):
     """音声キャプチャ・VAD・文字起こし・翻訳の統合"""
 

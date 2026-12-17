@@ -33,11 +33,30 @@ def _event(eid: str, start_off: int, end_off: int) -> dict:
             "end": {"dateTime": fmt(end_off)}}
 
 
+class _Rec:
+    """recorder の代役。gcal が呼ぶ口だけを真似る（本物と同じく event_id 付きの開始は claim を呼ぶ）"""
+
+    def __init__(self, mon: gm.GCalMonitor, sent: list[str]) -> None:
+        self.gcal_monitor, self.sent, self.event_ids = mon, sent, []
+
+    def _execute_command(self, cmd: str) -> None:
+        self.sent.append(cmd)
+
+    def start_meeting(self, meeting_name: str, analyze: bool | None = None, event_id: str | None = None,
+                      verb: str = "start_meeting") -> None:
+        self.sent.append(f"{verb} {meeting_name}")
+        self.event_ids.append(event_id)
+        if event_id:
+            self.gcal_monitor.claim(event_id)
+
+    def switch_meeting(self, meeting_name: str, event_id: str | None = None) -> None:
+        self.start_meeting(meeting_name, event_id=event_id, verb="switch_meeting")
+
+
 def _monitor() -> tuple[gm.GCalMonitor, list[str]]:
     sent: list[str] = []
     mon = gm.GCalMonitor({})
-    mon._send_command = sent.append  # type: ignore[method-assign]
-    mon._wait_for_silence = lambda *a, **k: True  # type: ignore[method-assign]
+    mon._recorder = _Rec(mon, sent)
     return mon, sent
 
 
@@ -93,6 +112,16 @@ def main() -> int:
     mon4._mark("x", "started", now + datetime.timedelta(minutes=5))
     keys = set(_load()["events"])
     check("3: 保存後のファイルにも古いエントリは残らない", keys == {"new", "x"}, str(keys))
+
+    with open(PFILE, "w", encoding="utf-8") as f:  # 旧版が連続した会議で残した、started が複数のファイル
+        json.dump({"version": 1, "events": {
+            "a": {"state": "started", "end": (now + datetime.timedelta(minutes=10)).isoformat()},
+            "b": {"state": "started", "end": (now + datetime.timedelta(minutes=40)).isoformat()},
+            "c": {"state": "started", "end": (now - datetime.timedelta(minutes=20)).isoformat()},
+            "d": {"state": "skipped", "end": fresh}}}, f)
+    mon6, _ = _monitor()
+    check("5: started が複数なら終了が最も遅いものだけ started、残りは ended",
+          mon6._processed == {"a": "ended", "b": "started", "c": "ended", "d": "skipped"}, str(mon6._processed))
 
     broken = "{not json"
     with open(PFILE, "w", encoding="utf-8") as f:

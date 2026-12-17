@@ -3,6 +3,7 @@
 // 画面全体はブラウザからは撮れない（chrome.desktopCapture は毎回選択画面を出す）ので、daemon に撮らせる。
 
 import { getOrigin } from "./config.js";
+import { SWITCH_BADGE, switchView } from "./switch.js";
 
 // ポップアップが閉じて画面から消えるのを待つ時間。画面全体に写り込ませない
 const POPUP_CLOSE_WAIT_MS = 300;
@@ -61,5 +62,61 @@ function flash(text, color, detail) {
   if (detail) console.log("[shadow-clerk]", detail);
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color });
-  setTimeout(() => chrome.action.setBadgeText({ text: "" }), 2500);
+  // コールドスタートした worker は直前の状態を持たないので、戻すバッジは daemon に聞き直す
+  setTimeout(pollSwitch, 2500);
 }
+
+// 次の会議への切り替え待ち。daemon を 30 秒ごとに見て、バッジと通知で知らせる
+const SWITCH_ALARM = "switch-poll";
+const SWITCH_COLOR = "#1565c0";
+const NOTIFIED_KEY = "notifiedSwitchId";
+
+chrome.alarms.create(SWITCH_ALARM, { periodInMinutes: 0.5 });
+chrome.runtime.onInstalled.addListener(pollSwitch);
+chrome.runtime.onStartup.addListener(pollSwitch);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SWITCH_ALARM) pollSwitch();
+});
+
+async function fetchStatus() {
+  try {
+    const res = await fetch(`${await getOrigin()}/api/status`);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function pollSwitch() {
+  const status = await fetchStatus();
+  const notified = (await chrome.storage.session.get(NOTIFIED_KEY))[NOTIFIED_KEY] ?? null;
+  const view = switchView(status, notified);
+  chrome.action.setBadgeText({ text: view.badge });
+  if (view.badge === SWITCH_BADGE) chrome.action.setBadgeBackgroundColor({ color: SWITCH_COLOR });
+  if (view.clearNotify && notified) {
+    await chrome.notifications.clear(`switch-${notified}`);
+    await chrome.storage.session.remove(NOTIFIED_KEY);
+  }
+  if (view.notifyId) {
+    const p = status.pending_switch;
+    await chrome.notifications.create(`switch-${view.notifyId}`, {
+      type: "basic",
+      iconUrl: "icons/icon128.png",
+      title: chrome.i18n.getMessage("name"),
+      message: chrome.i18n.getMessage("switch_notify", [p.summary || p.meeting]),
+    });
+    await chrome.storage.session.set({ [NOTIFIED_KEY]: view.notifyId });
+  }
+}
+
+chrome.notifications.onClicked.addListener(async (id) => {
+  if (!id.startsWith("switch-")) return;
+  const origin = await getOrigin();
+  const [tab] = await chrome.tabs.query({ url: `${origin}/*` });
+  if (tab) {
+    await chrome.tabs.update(tab.id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ url: `${origin}/` });
+  }
+});
