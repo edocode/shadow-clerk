@@ -442,7 +442,7 @@ gcal_integration: false       # カレンダーの予定で会議を開始・終
 gcal_credentials_file: null   # OAuth の credentials.json
 gcal_token_file: null         # 認証済みトークンの保存先 (null=DATA_DIR/gcal_token.json)
 gcal_calendar_id: primary     # 監視するカレンダー
-gcal_buffer_minutes: 2        # 予定開始の N 分前に start_meeting を送る
+gcal_buffer_seconds: 30       # 予定開始の N 秒前に start_meeting を送る
 gcal_end_buffer_minutes: 1    # 予定終了の N 分後に end_meeting を送る
 gcal_switch_window_minutes: 3 # 連続する会議: 直近 N 分の発話を見て ...
 gcal_switch_max_chars: 30     # ... N 文字以下なら自動で切り替える

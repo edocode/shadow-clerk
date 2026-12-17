@@ -136,7 +136,9 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - 認証: OAuth 2.0（`clerk-util gcal-auth <credentials.json>` で初回認証、以降はトークンを `gcal_token.json` に保存して再利用）
 - スコープ: `https://www.googleapis.com/auth/calendar.readonly`（読み取り専用）
 - 監視対象: `gcal_calendar_id`（デフォルト `primary`）
-- 前後バッファ: `gcal_buffer_minutes`（開始 N 分前）/ `gcal_end_buffer_minutes`（終了 N 分後）
+- 前後バッファ: `gcal_buffer_seconds`（開始 N 秒前）/ `gcal_end_buffer_minutes`（終了 N 分後）
+- 開始トリガー（開始 N 秒前）が次回ポーリング（60 秒後）より前に来るときは、その時刻に起きて送る
+- 参加予定者（`attendees.json`）は、gcal が始めた会議・予定を選んで始めた会議ならその予定から取る。予定 ID の無い `start_meeting`（音声コマンドなど）は、その時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ
 - **連続する会議の切り替え**: 別の会議が進行中（`.clerk_session` がある）のまま次の予定の開始トリガーが来たら、すぐには始めず `PendingSwitch`（`domain/meeting_switch.py`。予定 ID・会議名・時刻・`deferred`）を 1 つだけ持って確認を待つ。会議中でなければ従来どおり `start_meeting`、再起動で復元済みの同名の会議なら送らず記録だけ
   - 待ちは `_lock`（RLock。recorder の `transcript_lock` より先に取る）で守り、変化は `on_switch_change` で SSE `switch_pending`（`PendingSwitch` の dict か `null`）に流す。`/api/status` の `pending_switch` にも載る
   - 確認の返事は `POST /api/meeting {action: switch | defer}`。`switch` は `accept_switch()`（recorder の `switch_meeting` を呼んで予定を開始済みにする）、`defer` は `deferred` にして確認の表示を止める。待ちが無ければ HTTP 200 の `{"status":"error","message":"no pending switch"}`
@@ -875,7 +877,7 @@ gcal_integration: false           # 有効/無効
 gcal_credentials_file: null       # OAuth credentials.json のパス
 gcal_token_file: null             # 認証済みトークン保存先 (デフォルト: DATA_DIR/gcal_token.json)
 gcal_calendar_id: primary         # 監視対象カレンダー ID
-gcal_buffer_minutes: 2            # 開始 N 分前に start_meeting を送信
+gcal_buffer_seconds: 30           # 開始 N 秒前に start_meeting を送信
 gcal_end_buffer_minutes: 1        # 終了 N 分後に end_meeting を送信
 gcal_switch_window_minutes: 3     # 別の会議の最中に次の予定が始まるとき、直近 N 分の発話を見て静かか判定する
 gcal_switch_max_chars: 30         # その発話が N 文字以下なら静かとみなして自動で切り替える

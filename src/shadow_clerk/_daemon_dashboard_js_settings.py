@@ -110,7 +110,7 @@ const CFG_FIELDS=[
   {key:'gcal_integration',simple:1,label:I18N['cfg.gcal_integration'],type:'bool'},
   {key:'gcal_credentials_file',simple:1,when:{k:'gcal_integration'},label:I18N['cfg.gcal_credentials_file'],type:'text',ph:PATH_HINTS.gcal_credentials_file},
   {key:'gcal_calendar_id',simple:1,when:{k:'gcal_integration'},label:I18N['cfg.gcal_calendar_id'],type:'text',ph:'primary'},
-  {key:'gcal_buffer_minutes',when:{k:'gcal_integration'},label:I18N['cfg.gcal_buffer_minutes'],type:'select',num:true,opts:['0','1','2','3','5','10']},
+  {key:'gcal_buffer_seconds',when:{k:'gcal_integration'},label:I18N['cfg.gcal_buffer_seconds'],type:'select',num:true,opts:['0','30','60','120','180','300','600']},
   {key:'gcal_end_buffer_minutes',when:{k:'gcal_integration'},label:I18N['cfg.gcal_end_buffer_minutes'],type:'select',num:true,opts:['0','1','2','3','5']},
   {key:'gcal_switch_window_minutes',when:{k:'gcal_integration'},label:I18N['cfg.gcal_switch_window_minutes'],type:'select',num:true,opts:['1','2','3','5','10']},
   {key:'gcal_switch_max_chars',when:{k:'gcal_integration'},label:I18N['cfg.gcal_switch_max_chars'],type:'select',num:true,opts:['0','10','30','50','100']},

@@ -216,6 +216,8 @@ class GCalMonitor:
         # 範囲取得（今後の予定）用。_run の認証成功で入る
         self._creds: Any = None
         self._calendar_id = "primary"
+        # 開始の何秒前に start_meeting を送るか。進行中の判定もこの分だけ前倒しする
+        self._buffer_sec = max(int(config.get("gcal_buffer_seconds", 30)), 0)
 
     def _load_processed(self) -> None:
         """再起動後に終了済み会議へ start_meeting を再送しないよう、処理済み状態を読み戻す。
@@ -282,13 +284,19 @@ class GCalMonitor:
                 for e in events if "dateTime" in e.get("start", {})]
 
     def _find_ongoing_event(self) -> dict | None:
-        """現在時刻に進行中のイベントを返す（_last_events から）。"""
+        """現在時刻に進行中のイベントを返す（_last_events から）。
+
+        start_meeting は開始 buffer 秒前に送るので、その時点から進行中とみなす。
+        back-to-back で前の会議がまだ終わっていなければ、開始の遅いほう（これから始まる会議）を返す
+        """
         now_utc = datetime.datetime.utcnow()
+        lead = datetime.timedelta(seconds=self._buffer_sec)
+        found: tuple[datetime.datetime, dict] | None = None
         for event in self._last_events:
             start_dt, end_dt = _view_times(event)
-            if start_dt and end_dt and start_dt <= now_utc < end_dt:
-                return event
-        return None
+            if start_dt and end_dt and start_dt - lead <= now_utc < end_dt and (found is None or start_dt > found[0]):
+                found = (start_dt, event)
+        return found[1] if found else None
 
     def _find_event(self, event_id: str) -> dict | None:
         return next((e for e in self._last_events if e.get("id") == event_id), None)
@@ -439,7 +447,6 @@ class GCalMonitor:
         token_file = self._config.get("gcal_token_file") or os.path.join(DATA_DIR, "gcal_token.json")
         token_file = os.path.expanduser(token_file)
         calendar_id = self._config.get("gcal_calendar_id", "primary")
-        buffer_min = int(self._config.get("gcal_buffer_minutes", 2))
         end_buffer_min = int(self._config.get("gcal_end_buffer_minutes", 1))
 
         try:
@@ -451,24 +458,30 @@ class GCalMonitor:
         self._creds, self._calendar_id = creds, calendar_id
 
         while not self._stop_event.is_set():
+            wait: float = _POLL_INTERVAL
             try:
-                self._poll(service, calendar_id, buffer_min, end_buffer_min)
+                wait = self._poll(service, calendar_id, end_buffer_min)
             except Exception as e:
                 logger.warning("gcal ポーリングエラー: %s", e)
-            self._stop_event.wait(_POLL_INTERVAL)
+            self._stop_event.wait(wait)
 
-    def _poll(self, service: Any, calendar_id: str, buffer_min: int, end_buffer_min: int) -> None:
+    def _poll(self, service: Any, calendar_id: str, end_buffer_min: int) -> float:
+        """1 回ポーリングし、次に起きるまでの秒数を返す"""
         now_utc = datetime.datetime.utcnow()
         # 本日の全予定を表示するため time_max を今日の終わり（UTC翌日0時）まで拡張
         today_start_utc = datetime.datetime(now_utc.year, now_utc.month, now_utc.day)
         end_of_today_utc = today_start_utc + datetime.timedelta(days=1)
         lookahead_minutes = max(120, int((end_of_today_utc - now_utc).total_seconds() / 60))
         events = _fetch_events(service, calendar_id, now_utc, lookahead_minutes)
-        self._notifying(lambda: self._process(events, now_utc, today_start_utc, buffer_min, end_buffer_min))
+        wake = self._notifying(lambda: self._process(events, now_utc, today_start_utc, end_buffer_min))
+        return max((wake - datetime.datetime.utcnow()).total_seconds(), 1.0)
 
     def _process(self, events: list[dict], now_utc: datetime.datetime, today_start_utc: datetime.datetime,
-                 buffer_min: int, end_buffer_min: int) -> None:
+                 end_buffer_min: int) -> datetime.datetime:
+        """予定を処理し、次に起きる時刻を返す。開始トリガーが次回ポーリングより前に来るなら、その時刻に起きて
+        開始の buffer 秒前ちょうどに送る"""
         next_poll = now_utc + datetime.timedelta(seconds=_POLL_INTERVAL)
+        wake = next_poll
         # ダッシュボード向けキャッシュ更新
         # 本日の全イベント（開始済み含む）＋未来・処理済みを保持
         self._last_events = [
@@ -492,9 +505,11 @@ class GCalMonitor:
             end_dt = _parse_event_time(event.get("end", {}))
             if start_dt is None or end_dt is None or event_id in self._processed:
                 continue  # 終日イベント・処理済み
-            # 「開始 buffer_min 分前」が今〜次回ポーリングの間に入るか、すでに進行中なら開始トリガー
-            trigger_start = start_dt - datetime.timedelta(minutes=buffer_min)
-            is_upcoming = now_utc <= trigger_start <= next_poll or trigger_start <= now_utc <= start_dt
+            # 「開始 buffer 秒前」を過ぎたか、すでに進行中なら開始トリガー。次回ポーリングまでに来るならその時刻に起きる
+            trigger_start = start_dt - datetime.timedelta(seconds=self._buffer_sec)
+            if now_utc < trigger_start < wake:
+                wake = trigger_start
+            is_upcoming = trigger_start <= now_utc <= start_dt
             is_ongoing = start_dt <= now_utc < end_dt
             if not (is_upcoming or is_ongoing):
                 continue
@@ -546,6 +561,7 @@ class GCalMonitor:
             logger.info("会議終了 (予定がカレンダーから消えた): %s", event_id)
 
         self._prune_processed(now_utc)
+        return wake
 
     def _drop_stale_pending(self, events: list[dict], now_utc: datetime.datetime) -> None:
         """切り替え待ちの予定がカレンダーから消えた・終了時刻を過ぎたら待ちを捨てる"""

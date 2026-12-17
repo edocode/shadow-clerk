@@ -69,7 +69,7 @@ def _run(session_name: str | None, events: list[dict], chars: int = 0) -> tuple[
     mon = gm.GCalMonitor({})
     mon._recorder = _Rec(mon, sent)
     gm._fetch_events = lambda *a, **k: events
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
     return sent, mon
 
 
@@ -78,7 +78,7 @@ def main() -> int:
     check("同一会議のセッション継続中は start_meeting 送信なし", sent == [], str(sent))
     check("started 扱いになる", mon._processed.get("ev1") == "started")
     gm._fetch_events = lambda *a, **k: [_event(-60, -10)]
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
     check("終了時刻後は end_meeting が送られる", sent == ["end_meeting"], str(sent))
 
     sent, _ = _run(None, [_event(-5, 30)])
@@ -94,10 +94,10 @@ def main() -> int:
 
     sent, mon = _run(None, [_event(-5, 30)])
     gm._fetch_events = lambda *a, **k: []
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
     check("開始済みの予定がカレンダーから消えたら end_meeting を送る",
           sent == ["start_meeting 週次定例", "end_meeting"], str(sent))
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
     check("二度は送らない", sent == ["start_meeting 週次定例", "end_meeting"], str(sent))
     return 0 if all(results) else 1
 

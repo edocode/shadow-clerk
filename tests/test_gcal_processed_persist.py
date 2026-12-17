@@ -62,7 +62,7 @@ def _monitor() -> tuple[gm.GCalMonitor, list[str]]:
 
 def _poll(mon: gm.GCalMonitor, events: list[dict]) -> None:
     gm._fetch_events = lambda *a, **k: events
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
 
 
 def _load() -> dict:

@@ -100,7 +100,7 @@ def test_poll_cache_has_meeting() -> None:
     fmt = lambda off: (now + datetime.timedelta(minutes=off)).strftime("%Y-%m-%dT%H:%M:%SZ")
     gm._fetch_events = lambda *a, **k: [_timed("ev1", "週次定例", fmt(300), fmt(330))]
     mon = gm.GCalMonitor({})
-    mon._poll(None, "primary", 2, 1)
+    mon._poll(None, "primary", 1)
     ev = mon.get_upcoming_events()
     check("poll_cache_has_meeting", len(ev) == 1 and ev[0]["meeting"] == "週次定例", str(ev))
 

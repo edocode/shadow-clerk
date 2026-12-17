@@ -449,7 +449,7 @@ gcal_integration: false       # Start/end meetings from calendar events
 gcal_credentials_file: null   # OAuth credentials.json
 gcal_token_file: null         # Saved token (null=DATA_DIR/gcal_token.json)
 gcal_calendar_id: primary     # Calendar to watch
-gcal_buffer_minutes: 2        # Send start_meeting this many minutes before an event starts
+gcal_buffer_seconds: 30       # Send start_meeting this many seconds before an event starts
 gcal_end_buffer_minutes: 1    # Send end_meeting this many minutes after it ends
 gcal_switch_window_minutes: 3 # Back-to-back meetings: look at the last N minutes of speech ...
 gcal_switch_max_chars: 30     # ... and switch on its own when it is at most N characters
