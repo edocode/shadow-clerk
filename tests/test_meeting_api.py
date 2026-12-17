@@ -34,15 +34,15 @@ class _Rec:
         self.output_path = os.path.join(DATA, active)
         self.mute_mic = False
         self.mute_monitor = False
-        self.started: list[tuple[str, bool | None]] = []
+        self.started: list[tuple[str, bool | None, str | None]] = []
         self.commands: list[str] = []
         self.calendar = ""
 
     def calendar_meeting_name(self) -> str:
         return self.calendar
 
-    def start_meeting(self, meeting_name: str, analyze: bool | None = None) -> None:
-        self.started.append((meeting_name, analyze))
+    def start_meeting(self, meeting_name: str, analyze: bool | None = None, event_id: str | None = None) -> None:
+        self.started.append((meeting_name, analyze, event_id))
         self.output_path = os.path.join(DATA, f"transcript-202610041000@{meeting_name}.txt")
         with open(SESSION_FILE, "w", encoding="utf-8") as f:
             f.write(self.output_path)
@@ -64,6 +64,7 @@ class _Handler(Ops):
         self.rfile = io.BytesIO(raw)
         self.sent: dict = {}
         self.recorder = rec or _Rec()
+        self.gcal_monitor: object = None
 
     def _send_json(self, d: dict) -> None:
         self.sent = d
@@ -80,19 +81,19 @@ def test_meeting_start() -> None:
     _no_meeting()
     h = _Handler({"action": "start", "name": "英語練習", "analyze": False})
     h._meeting()
-    check("analyze false で会議を始める", h.recorder.started == [("英語練習", False)], repr(h.recorder.started))
+    check("analyze false で会議を始める", h.recorder.started == [("英語練習", False, None)], repr(h.recorder.started))
     check("会議名・transcript・会議中を返す", h.sent == {
         "status": "ok", "meeting": "英語練習",
         "transcript": os.path.join(DATA, "transcript-202610041000@英語練習.txt"), "in_meeting": True}, repr(h.sent))
     rec = h.recorder
     h = _Handler({"action": "start", "name": "別の会議"}, rec=rec)
     h._meeting()
-    check("会議中なら何もしない", rec.started == [("英語練習", False)] and h.sent.get("meeting") == "英語練習",
+    check("会議中なら何もしない", rec.started == [("英語練習", False, None)] and h.sent.get("meeting") == "英語練習",
           repr(h.sent))
     _no_meeting()
     h = _Handler({"action": "start", "name": "週次 定例"})
     h._meeting()
-    check("analyze の既定は未指定（会議の設定に従う）、名前は sanitize する", h.recorder.started == [("週次_定例", None)],
+    check("analyze の既定は未指定（会議の設定に従う）、名前は sanitize する", h.recorder.started == [("週次_定例", None, None)],
           repr(h.recorder.started))
     _no_meeting()
 
@@ -119,9 +120,9 @@ def test_meeting_start_rejects() -> None:
 
 def test_meeting_start_empty_name() -> None:
     """名前が空なら start_meeting コマンドと同じく、進行中の予定の名前を付ける（無ければ名前なし）"""
-    for body, cal, want in [({"action": "start", "name": "", "analyze": False}, "設計レビュー", ("設計レビュー", False)),
-                            ({"action": "start"}, "設計レビュー", ("設計レビュー", None)),
-                            ({"action": "start", "name": "", "analyze": True}, None, ("", True))]:
+    for body, cal, want in [({"action": "start", "name": "", "analyze": False}, "設計レビュー", ("設計レビュー", False, None)),
+                            ({"action": "start"}, "設計レビュー", ("設計レビュー", None, None)),
+                            ({"action": "start", "name": "", "analyze": True}, None, ("", True, None))]:
         _no_meeting()
         rec = _Rec()
         rec.calendar = cal or ""
@@ -224,7 +225,64 @@ def test_generated_rejects() -> None:
     check("生成物も外部からは拒否", h.sent.get("status") == "error", repr(h.sent))
 
 
+class _Gcal:
+    """GCalMonitor の代役。切り替え待ちの有無と呼ばれた回数だけを持つ"""
+
+    def __init__(self, pending: bool = True) -> None:
+        self.pending, self.accepted, self.deferred = pending, 0, 0
+
+    def accept_switch(self) -> bool:
+        self.accepted += 1
+        return self.pending
+
+    def defer_switch(self) -> bool:
+        self.deferred += 1
+        return self.pending
+
+
+def test_meeting_switch_defer() -> None:
+    _no_meeting()
+    gcal = _Gcal()
+    for action, counts in (("switch", (1, 0)), ("defer", (1, 1))):
+        h = _Handler({"action": action})
+        h.gcal_monitor = gcal
+        h._meeting()
+        check(f"{action} は monitor を 1 回呼ぶ", (gcal.accepted, gcal.deferred) == counts and h.sent.get("status") == "ok",
+              repr(h.sent))
+    for gc, label in ((None, "gcal 連携なし"), (_Gcal(pending=False), "待ちなし")):
+        h = _Handler({"action": "switch"})
+        h.gcal_monitor = gc
+        h._meeting()
+        check(f"{label} の switch はエラー", h.sent == {"status": "error", "message": "no pending switch"}, repr(h.sent))
+
+
+def test_meeting_start_event_id() -> None:
+    _no_meeting()
+    h = _Handler({"action": "start", "name": "次の会議", "event_id": "ev2"})
+    h._meeting()
+    check("event_id を start_meeting に渡す", h.recorder.started == [("次の会議", None, "ev2")], repr(h.recorder.started))
+    rec = h.recorder
+    h = _Handler({"action": "start", "name": "さらに次", "event_id": "ev3"}, rec=rec)
+    h._meeting()
+    check("会議中の event_id 付き start は start_meeting 前にエラー",
+          h.sent.get("status") == "error" and len(rec.started) == 1, repr(h.sent))
+    h = _Handler({"action": "start", "name": "x"}, rec=rec)
+    h._meeting()
+    check("会議中の event_id なし start は今までどおり ok", h.sent.get("status") == "ok", repr(h.sent))
+    _no_meeting()
+    for bad in (5, "", ["a"]):
+        h = _Handler({"action": "start", "name": "x", "event_id": bad})
+        h._meeting()
+        check(f"event_id={bad!r} はエラー", h.sent.get("status") == "error" and not h.recorder.started, repr(h.sent))
+    h = _Handler({"action": "start", "name": "x", "event_id": None})
+    h._meeting()
+    check("event_id null は省略扱い", h.recorder.started == [("x", None, None)], repr(h.recorder.started))
+    _no_meeting()
+
+
 if __name__ == "__main__":
+    test_meeting_switch_defer()
+    test_meeting_start_event_id()
     test_meeting_start()
     test_meeting_start_rejects()
     test_meeting_start_empty_name()

@@ -54,7 +54,7 @@ function nxExTargets(){
   return nxFiles.filter(x=>!nxIsDaily(x)&&x.name!==nxTxFile&&near.has(nxDayOf(x.dt))).sort(nxByNewest);
 }
 /* 予定は時刻つき・名前つきのものだけ（終日の予定は日付だけで、どの区間にも当たってしまう） */
-/* 時刻 t（ミリ秒）に進行中の、名前のある予定（会議開始モーダルも使う） */
+/* 時刻 t（ミリ秒）に進行中の、名前のある予定 */
 function nxCalAtMs(t){
   return nxExCal.find(e=>e.summary&&String(e.start||'').includes('T')&&Date.parse(e.start)<=t&&t<Date.parse(e.end));
 }

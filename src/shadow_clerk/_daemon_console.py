@@ -11,7 +11,6 @@ from typing import Any, Callable
 
 import pyte
 
-from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_console_filter import PrivateCsiFilter, is_trust_prompt, safe_feed
 from shadow_clerk._daemon_console_pty import ConsolePty, open_console_pty
 from shadow_clerk._daemon_console_render import render_rows
@@ -22,10 +21,7 @@ from shadow_clerk._daemon_constants import (
     CONSOLE_TYPE_MAX_RETRIES, CONSOLE_TYPE_SCAN_ROWS, CONSOLE_TYPE_VERIFY_SEC,
     CONSOLE_COLS_FILE, CONSOLE_PTY_ROWS, DEFAULT_COLS, VIRTUAL_ROWS,
 )
-from shadow_clerk._transcript_layout import TranscriptLayout
-from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain import ConsoleRole
-from shadow_clerk.domain.ai_assistant import AiAssistantConfig
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -145,9 +141,7 @@ class ConsoleSession:
         with self._lock:
             if self.is_running():
                 return True  # stop() を待つ間に別スレッドが start() を完了させていた
-            env = sanitized_env()
-            if self._dashboard_url:
-                env["SHADOW_CLERK_URL"] = self._dashboard_url
+            env = self.child_env()
             # 幅は self._cols。DEFAULT_COLS で開き直してはいけない——子は会議の
             # たびに起動し直る一方、ブラウザは幅が変わったときしか列数を送らない
             # (_lastCols で重複を弾く) ので、ここで初期値に戻すと新しい子は
@@ -280,6 +274,14 @@ class ConsoleSession:
     def set_dashboard_url(self, url: str) -> None:
         """子プロセスに教えるダッシュボードの URL を差す"""
         self._dashboard_url = url
+
+    def child_env(self) -> dict[str, str]:
+        """子プロセスに渡す環境変数（親のセッションマーカーを除き、ダッシュボードの URL を足す）。
+        議事録を裏で書かせる `claude -p --resume` も同じものを使う"""
+        env = sanitized_env()
+        if self._dashboard_url:
+            env["SHADOW_CLERK_URL"] = self._dashboard_url
+        return env
 
     def set_broadcaster(self, fn: Callable[[str, str], None] | None) -> None:
         """SSE への配信関数を差す。FileWatcher._broadcast を想定"""
@@ -616,85 +618,3 @@ def get_console(role: ConsoleRole = ConsoleRole.ASSISTANT) -> ConsoleSession:
             console = _consoles[role] = ConsoleSession(role)
             atexit.register(console.stop)
         return console
-
-
-def request_summary_from_console(transcript_path: str) -> bool:
-    """走っている AI コンソールに議事録の作成を頼む。
-
-    スキルは「議事録の作成はユーザーの指示を待つ」設計だが、その門は
-    アシスタントが勝手に終了を判断して作り始めるのを防ぐためのもの。
-    shadow-clerk は end_meeting を確かに知っているので、ここから送る依頼は
-    ユーザーの指示にあたる。
-
-    コンソールが走っていなければ False を返す。呼び出し側は従来の LLM 要約に
-    落とすこと——落とさないと議事録が 1 つも出来ない。
-    """
-    console = get_console()
-    if not console.is_running():
-        return False
-    tn = TranscriptName.parse(os.path.basename(transcript_path))
-    if tn is None:
-        return False
-    out = os.path.join(os.path.dirname(transcript_path), tn.summary_filename)
-    prompt = (f"会議が終了しました。{transcript_path} の議事録を作成し、"
-              f"{out} に書いてください。")
-    logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
-    console.send_after_ready(prompt + "\r")
-    return True
-
-
-def start_console_for(transcript_path: str, auto: bool = False,
-                      send_prompt: bool = True) -> bool:
-    """transcript に対して AI アシスタントを起動し、初期プロンプトを送る。
-
-    既に走っていれば起動はせず、初期プロンプトだけを送る（セッションを使い回す）。
-
-    `send_prompt=False` は端末を出すだけで何も打ち込まない。前のセッションを
-    `/resume` で拾い直したいときに要る——初期プロンプトが入ると、拾う前に
-    新しい会話が始まってしまう。
-
-    作業ディレクトリはその回のフォルダ（同じ会議の過去回が見える）。参考フォルダ（全体 + 会議ごと）と従来の
-    作業ディレクトリ設定（Git リポジトリなど）を足す。別の会議のフォルダで動くアシスタントは起動し直す
-    """
-    config = load_config()
-    ai = AiAssistantConfig.from_config(config)
-    tn = TranscriptName.parse(os.path.basename(transcript_path)) if transcript_path else None
-    meeting = (tn.meeting_name or "") if tn else ""
-    layout = TranscriptLayout.from_config(config)
-    legacy = ai.meeting_workdir(meeting)
-    folder = os.path.dirname(transcript_path) if tn else ""
-    workdir = folder if os.path.isdir(folder) else legacy
-    refs = [d for d in layout.reference_dirs(meeting, [legacy]) if d != workdir]
-
-    console = get_console()
-    if console.is_running() and console.workdir != workdir:
-        logger.info("AI コンソールを会議のフォルダで起動し直します (%s -> %s)", console.workdir, workdir)
-        console.stop()
-    ok, _started = console.start_if_stopped(ai.argv(refs, legacy), workdir)
-    if not ok:
-        return False
-    console.transcript = os.path.basename(transcript_path)  # /api/status の console_transcript
-    if auto:
-        # 自動起動はユーザーが見ていない場所で始まる。ダッシュボードが
-        # 議事録ペインと AI コンソールを自分で開けるよう、手動起動と
-        # 区別できる形で知らせる
-        console.emit_auto_started()
-    # 出力言語は翻訳先言語に合わせる。スキルは transcript の言語ではなく
-    # ユーザーが読みたい言語で書くべきで、その設定は既に config にある
-    prompt = "" if not send_prompt else ai.resolve_init_prompt(
-        transcript_path, meeting, str(config.get("translate_language") or ""))
-    if not prompt:
-        return True
-    # _started の真偽に関わらず常に send_after_ready を通す。
-    # 「起動済みなら即 write」にすると、TUI がまだ起動中に届いた2回目の
-    # 呼び出し (連打・auto_analyze 直後の発話コマンド・start_meeting の
-    # 重複) が起動途中の端末にプロンプトを打ち込んで消してしまう。
-    # 既に ready なセッションでは _has_output が true なので、
-    # quiet 判定はほぼ即座 (CONSOLE_READY_QUIET_SEC 秒) に収束する
-    # セッションを使い回した場合 start() は何も記録しないので、ここで残す。
-    # これが無いと「会議開始と同時に分析が始まったのか」を確かめる手段が
-    # ログに一つも無くなる（実際に分からないと指摘された）
-    logger.info("AI アシスタントに初期プロンプトを送ります: %s (%s)",
-                prompt, "新規起動" if _started else "既存セッションを再利用")
-    console.send_after_ready(prompt + "\r")
-    return True

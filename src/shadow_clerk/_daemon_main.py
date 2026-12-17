@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 import atexit
+import json
 import logging
 import os
 import sys
@@ -255,13 +256,18 @@ def main() -> None:
 
     recorder = Recorder(args)
 
+    def _broadcast_switch(rec: Recorder, ps: Any) -> None:
+        """切り替え待ちの変化を SSE で知らせる。FileWatcher は run() の中で作られるので都度引く"""
+        if fw := getattr(rec, "_file_watcher", None):
+            fw._broadcast("switch_pending", json.dumps(ps.to_dict() if ps else None))
+
     # Google Calendar 連携モニター
     gcal_monitor: Any = None
     if config.get("gcal_integration"):
         try:
             from shadow_clerk.gcal_monitor import GCalMonitor
             from shadow_clerk._daemon_dashboard_handler import DashboardHandler
-            gcal_monitor = GCalMonitor(config, recorder=recorder)
+            gcal_monitor = GCalMonitor(config, recorder=recorder, on_switch_change=lambda ps: _broadcast_switch(recorder, ps))
             gcal_monitor.start()
             DashboardHandler.gcal_monitor = gcal_monitor
             recorder.gcal_monitor = gcal_monitor  # type: ignore[attr-defined]

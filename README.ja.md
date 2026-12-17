@@ -444,7 +444,11 @@ gcal_token_file: null         # 認証済みトークンの保存先 (null=DATA_
 gcal_calendar_id: primary     # 監視するカレンダー
 gcal_buffer_seconds: 30       # 予定開始の N 秒前に start_meeting を送る
 gcal_end_buffer_minutes: 1    # 予定終了の N 分後に end_meeting を送る
+gcal_switch_window_minutes: 3 # 連続する会議: 直近 N 分の発話を見て ...
+gcal_switch_max_chars: 30     # ... N 文字以下なら自動で切り替える
 ```
+
+**連続する会議。** 別の会議を録音している最中に次の予定が始まっても、前の会議を勝手には切らない。ダッシュボードが「今の会議を終えて切り替えるか」を尋ね（**切り替える** / **まだ続ける**）、ブラウザ拡張にも `⇄` のバッジとデスクトップ通知が出る。返事が無ければ、直近 `gcal_switch_window_minutes` 分の発話が `gcal_switch_max_chars` 文字以下になった時点で自動で切り替える（**まだ続ける** は確認を止めるだけで、自動の切り替えは続く）。切り替えでは前の会議をきちんと閉じてから（仮登録の話者名を本登録し、議事録を作る）次の会議を始める。AI アシスタントは会議ごとに起動し直すので、会話が 2 つの会議にまたがらない。前の会議の議事録は、その会議のアシスタントがセッションを引き継いで裏で書き、その会議が公開する設定なら公開もする。裏で引き継げるのはアシスタントが `claude` のときだけで、それ以外のアシスタントのときと、失敗したときは設定した LLM が書く。切り替えで飛ばした予定は `gcal_processed.json` に `skipped` と記録され、もう一度は尋ねない。**▶ 会議を開始** のダイアログには、進行中の予定と 30 分以内に始まる次の予定が並ぶので、手で始めることもできる。その会議は予定に紐づく（招待者が参加予定者になり、予定の開始時刻に二重には始まらない）。
 
 `credentials.json` の取得方法は [docs/google-calendar-setup.md](docs/google-calendar-setup.md) を参照。
 
@@ -841,7 +845,7 @@ AI分析 タブの `/θ/`・`/θɪŋk/` のような発音記号は、同梱の�
 
 | エンドポイント | 本文 / クエリ | 動作 |
 |---|---|---|
-| `POST /api/meeting` | `{"action": "start", "name": "…", "analyze": false}` または `{"action": "end"}` | 会議の開始・終了。`analyze: false` なら `auto_analyze` でも AI アシスタントを起動しない。名前が空なら進行中の予定の名前を付け、使える文字が残らない名前（`///` など）はエラー |
+| `POST /api/meeting` | `{"action": "start", "name": "…", "analyze": false, "event_id": "…"}`、`{"action": "end"}`、`{"action": "switch"}`、`{"action": "defer"}` | 会議の開始・終了。`analyze: false` なら `auto_analyze` でも AI アシスタントを起動しない。名前が空なら進行中の予定の名前を付け、使える文字が残らない名前（`///` など）はエラー。`event_id` はカレンダーの予定から始めるとき（会議中に付けるとエラー）。`switch` / `defer` は[連続する会議の切り替え](#オプション-google-calendar-連携)の確認への返事（`/api/status` の `pending_switch`）で、待ちが無ければエラー。エラーは HTTP 200 の `{"status": "error", "message": …}` |
 | `POST /api/mute` | `{"source": "mic" または "monitor", "muted": true}` | ミュートボタンと同じ。`previous` を返す |
 | `POST /api/generated` | `{"kind": "advice" または "analysis", "mode": "replace" または "append", "text": "…"}` | いまの transcript の advice / analysis を書く（20,000 字まで） |
 | `GET /api/meeting-history` | `?meeting=…&count=3&tail=15` | `tail`（0〜50）で各回の transcript の末尾を足す |
@@ -889,7 +893,7 @@ clerk-util summarize --mode update                 # 差分から議事録を更
 clerk-util summarize 20260425 --mode full          # 日付指定
 ```
 
-`auto_summary` が有効で、会議終了時に [AI コンソール](#ai-コンソール)が動いていれば、議事録はコンソールのアシスタントが書く（`auto_summary_via_console`、既定で有効）。動いていなければ設定した LLM が書く。
+`auto_summary` が有効で、会議終了時に [AI コンソール](#ai-コンソール)が動いていれば、議事録はコンソールのアシスタントが書く（`auto_summary_via_console`、既定で有効）。動いていなければ設定した LLM が書く。アシスタントは会議ごとに起動し直し、次の会議へ切り替えたときの前の会議の議事録は、その会議のアシスタントが裏で（`claude -p --resume` で）書く。失敗したら設定した LLM が書く。この引き継ぎは `claude` だけで、ほかのアシスタントでは前の会議の議事録を設定した LLM が書く。
 
 議事録は transcript と同じフォルダに `summary-YYYYMMDD.md`（会議なら `summary-YYYYMMDDHHMM@会議名.md`）として保存される（[ファイル構成](#ファイル構成)参照）。データディレクトリに `summary_template.md` を置くと、議事録の書式をそれに合わせられる。
 
@@ -928,7 +932,7 @@ clerk-util summarize 20260425 --mode full          # 日付指定
 
 ### ブラウザのスクリーンショット
 
-[`extension/`](extension/) にある小さな Chrome 拡張で、表示中のタブ（ブラウザ会議の画面共有など）か、daemon を通して画面全体をキャプチャできる。画像はデータディレクトリに保存され、録音中の transcript に `[画面]` 行が1行加わるので、画像が発言と同じ時系列に並ぶ。`chrome://extensions` から「パッケージ化されていない拡張機能を読み込む」で入れる。インストール方法・設定・書き出す内容は [extension/README.md](extension/README.md) を参照。
+[`extension/`](extension/) にある小さな Chrome 拡張で、表示中のタブ（ブラウザ会議の画面共有など）か、daemon を通して画面全体をキャプチャできる。画像はデータディレクトリに保存され、録音中の transcript に `[画面]` 行が1行加わるので、画像が発言と同じ時系列に並ぶ。`chrome://extensions` から「パッケージ化されていない拡張機能を読み込む」で入れる。インストール方法・設定・書き出す内容は [extension/README.md](extension/README.md) を参照。1.3.0 からは `alarms` と `notifications` の権限も要る。daemon の `/api/status` を 30 秒ごとに見て、[連続する会議の切り替え](#オプション-google-calendar-連携)の返事待ちの間は `⇄` のバッジと通知を 1 回出す（通知を押すとダッシュボードが前に出る）。
 
 ## 設定
 
@@ -1027,7 +1031,7 @@ clerk-util write-config-value auto_translate true     # 自動翻訳を有効化
   .env                                 # API キー (SHADOW_CLERK_API_KEY)
   daemon.log / daemon.pid              # daemon のログと PID
   gcal_token.json                      # Google Calendar OAuth トークン（gcal-auth で生成）
-  gcal_processed.json                  # 開始/終了済みのカレンダーイベント（デーモン再起動後も保持）
+  gcal_processed.json                  # 開始/終了/スキップ済みのカレンダーイベント（デーモン再起動後も保持）
   wespeaker_cache/                     # 話者分離の ONNX モデル（初回利用時にダウンロード）
   speaker_names.json                   # 話者の名前・グループ・色（声のデータは含まない）
   voiceprints.json                     # 声紋（speaker_enrollment、名前付け後）

@@ -100,8 +100,8 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - **画面**: `/` が新しいダッシュボード（`_daemon_dashboard_next_html.py` / `_daemon_dashboard_next_css.py` / `_daemon_dashboard_next_js*.py`）、`/legacy` が以前のダッシュボード（`_daemon_dashboard_html.py` / `_daemon_dashboard_js_*.py`）。`/next`（刷新中の置き場所）は `/` への 302。以前のダッシュボードは新しい方に慣れてから別の計画で取り除く。新しい JS は `nx` 接頭辞の関数・変数で書き、設定・用語集・話者・声紋・コンソールの描画・ブラウザの読み上げ・Claude と会話のモーダルは以前の JS モジュールと HTML 断片をそのまま読み込んで流用する（以前のコアの関数は `_daemon_dashboard_next_js_shims.py` が `nx` 側に橋渡しする）。API は両方で共通。`tests/test_next_endpoint_coverage.py` が全 `/api/*` ルートが新しい画面から呼ばれるか、画面を持たないルート（スキル・拡張・clerk-util 用）の一覧にあることを確かめる。以前の画面にしか無いのは、AI アシスタントをプロンプトなしで起動する操作（以前のセッションを `/resume` するため）だけ
 - **エンドポイント (GET)**:
   - `/` — ダッシュボード HTML（新）、`/legacy` — 以前のダッシュボード HTML、`/next` — `/` へリダイレクト
-  - `/api/events` — SSE イベントストリーム（transcript/translation/log/recorder_status/level/session/command/response/config/interim/summary/gcal）
-  - `/api/status` — recorder 状態 JSON
+  - `/api/events` — SSE イベントストリーム（transcript/translation/log/recorder_status/level/session/command/response/config/interim/summary/gcal/switch_pending）
+  - `/api/status` — recorder 状態 JSON（`pending_switch`: 次の会議への切り替え待ち。無ければ `null`）
   - `/api/files` — transcript ファイル一覧 + アクティブファイル
   - `/api/transcript?file=xxx` — transcript の末尾 N 行
   - `/api/translation?file=xxx` — 翻訳ファイルの末尾 N 行
@@ -138,7 +138,14 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - 監視対象: `gcal_calendar_id`（デフォルト `primary`）
 - 前後バッファ: `gcal_buffer_seconds`（開始 N 秒前）/ `gcal_end_buffer_minutes`（終了 N 分後）
 - 開始トリガー（開始 N 秒前）が次回ポーリング（60 秒後）より前に来るときは、その時刻に起きて送る
-- 参加予定者（`attendees.json`）は `start_meeting` の時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ
+- 参加予定者（`attendees.json`）は、gcal が始めた会議・予定を選んで始めた会議ならその予定から取る。予定 ID の無い `start_meeting`（音声コマンドなど）は、その時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ
+- **連続する会議の切り替え**: 別の会議が進行中（`.clerk_session` がある）のまま次の予定の開始トリガーが来たら、すぐには始めず `PendingSwitch`（`domain/meeting_switch.py`。予定 ID・会議名・時刻・`deferred`）を 1 つだけ持って確認を待つ。会議中でなければ従来どおり `start_meeting`、再起動で復元済みの同名の会議なら送らず記録だけ
+  - 待ちは `_lock`（RLock。recorder の `transcript_lock` より先に取る）で守り、変化は `on_switch_change` で SSE `switch_pending`（`PendingSwitch` の dict か `null`）に流す。`/api/status` の `pending_switch` にも載る
+  - 確認の返事は `POST /api/meeting {action: switch | defer}`。`switch` は `accept_switch()`（recorder の `switch_meeting` を呼んで予定を開始済みにする）、`defer` は `deferred` にして確認の表示を止める。待ちが無ければ HTTP 200 の `{"status":"error","message":"no pending switch"}`
+  - 返事が無くても、ポーリングごとに `QuietRule`（直近 `gcal_switch_window_minutes` 分の発話が `gcal_switch_max_chars` 文字以下なら静か。transcript 末尾の行から数える）を見て、静かなら自動で切り替える（`deferred` でも自動切り替えは続く）。終了トリガー（`gcal_end_buffer_minutes` 後）の `end_meeting` も同じ `QuietRule` が静かになるまで延期する
+  - 待ちが 2 つ重なったら後に始まる方を残し、もう一方は `skipped`。待ちの予定が消える・始めずに終わったら待ちを捨てる
+  - `_begin` が予定の開始を記録する共通の入口: 前の会議の予定（`started`）を `ended` に、開始時刻を過ぎた未処理の別の予定を `skipped` にし、待ちを捨てる
+  - 予定を選んで始める（`POST /api/meeting {action: start, event_id}`）は `claim(event_id)` で同じ `_begin` を通し、予定の開始時刻に二重に始めない。参加予定者もその予定から取る（`get_event_attendees`）。会議中に `event_id` を付けるとエラー
 - Transcript ファイル名に予定タイトルが `@meeting-name` として付与される
 - スレッドは `gcal-monitor`（daemon スレッド）
 - 範囲取得（`GCalMonitor.fetch_range`）はダッシュボードのリクエストのスレッドで動く。ポーリングの service はスレッド安全でないので共有せず、認証情報から毎回 service を作る
@@ -155,7 +162,11 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - **初期プロンプト**: TUI 準備完了後に `ai_assistant_init_prompt`（デフォルト `/clerk-meeting-helper {transcript}`）を PTY に送る。`{transcript}` / `{meeting}` はアクティブなファイルパスに置換される
 - **生成物**: アシスタントは `advice-<stem>.md`（未解決の提案、上書き更新）と `analysis-<stem>.md`（確定した事実、追記）の2種類を書く。ダッシュボードの右ペインは `[議事録][AI のアドバイス]` の2タブで、AI のアドバイスのタブが提案（上）と分析（下）を並べる。表示を「議事録・AI のアドバイスを大きく」にすると右ペインが中央に来て、提案と分析を 2 カラム（狭いときは上下）に並べる。
   どちらも Markdown なので、サーバが `markdown-it-py` で HTML に起こして配る（`_markdown.py`）。生成物は AI が書いた任意テキストなので、レンダラは `html: False` でソース中の生 HTML を実体参照に落とす。SSE の `advice` / `analysis` は どちらも**全文の HTML**を送る——差分だけを単独で Markdown として解釈できないため
-- **セッションのライフサイクル**: 1 セッションを使い回し、会議終了では止まらない（議事録作成にそのまま使える）。停止は「AI のアドバイス」タブの「止める」のみ
+- **セッションのライフサイクル**: 回（transcript）ごとに起動し直す。別の回の transcript で動くアシスタントは止めて新しい会話で起こすので、会話が回をまたがず、議事録が前の回の内容を取り込まない。会議終了では止まらない（その回の議事録をそのまま頼める）。停止は「AI のアドバイス」タブの「止める」のみ（`start_console_for`、`_daemon_console_meeting.py`）
+  - 起動のたびに `--session-id`（uuid）を振り、transcript の basename → `ServedConsole(workdir, session_id, argv)` を `served` に控える（メモリ上のみ。`/resume` で拾い直す `send_prompt=False` は付けず控えない）
+  - **議事録の依頼先**（`request_summary_from_console`）: ① コンソールがその transcript を見ていれば PTY に頼む ② 控えがあってコンソールが別の回に移った・止まったなら、前の回の会話を `claude -p --resume <session-id>` で裏で再開して書かせる（`_daemon_console_handoff.py`）③ どちらでもなければ従来の LLM 要約に落とす。② が失敗した（終了コード ≠ 0・15 分のタイムアウト・summary が出来ていない・想定外の例外）ときも LLM 要約に落とす。② は claude 専用（session-id を振って `served` に控えるのが claude だけ）で、ほかのアシスタントは ③ の LLM 要約になる。① で頼んだ議事録が書き上がる前に次の会議の起動で PTY を止めたときは、② と同じ裏の再開に引き継ぐ（控えが無ければ LLM 要約）
+  - 裏の再開の argv は PTY の argv から `--session-id` を除き、`-p --resume <id> --permission-mode acceptEdits --output-format json` を足して、`--` の後ろに依頼文を置く（`--allowedTools` が可変個の値をとるため。公開先があれば `--allowedTools` に公開用の MCP サーバーだけ足す）。環境変数は PTY と同じ `child_env()`、cwd は控えた workdir。会議ごとの `publish` が真なら公開も頼み、出力 JSON の `result` から URL を拾って完了通知に載せる（公開に失敗しても summary があれば LLM 要約には落とさず通知だけ）
+  - recorder 側は `_close_meeting`（終了マーカー・録音先を戻す・セッションと `SESSION_FILE` を片づける。会議中でなければ `None`＝何もしない。再起動で復元され session が無く `SESSION_FILE` だけ残る会議も閉じる）と `_spawn_finish`（仮登録の本登録 → `auto_summary`、別スレッド）に分かれ、`switch_meeting`（`switch_meeting <名前>` コマンド）は「前を閉じる → 次を始める → 前の仕上げを回す」の順で動く
 - **エンドポイント**: `_daemon_dashboard_ops_console.py` が `/api/console`（GET）、`/api/console/start` / `/api/console/stop` / `/api/console/input` / `/api/console/resize`（POST）、および 会議アシスタントスキルの会議別起動ディレクトリ設定エンドポイントを提供する
 - **フロントエンド**: `_daemon_dashboard_js_console.py` が AI Console の描画・キー入力・起動ディレクトリ設定 UI を実装する（新しいダッシュボードも描画とキー入力を流用し、起動・停止・切り替えは `_daemon_dashboard_next_js_right.py` が持つ）
 - **役割ごとに1つ**: コンソールは役割（`ConsoleRole`: assistant / talk）ごとに1つ。`get_console(role)` で取り、`/api/console*` は `role` を受け付け（省略は assistant）、SSE のペイロードにも `role` を載せる。ダッシュボードの下部のドロワーは「AI アシスタントの画面」と「Claude と会話 の画面」の2タブ（端末は 1 つの描画を置き場所だけ移す）で、talk 側は talk mode の engine が `console` のときだけ使う
@@ -649,7 +660,7 @@ AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.re
 | `config.yaml` | 設定ファイル |
 | `.clerk_response` | LLM フォールバックの回答（最新の1件） |
 | `gcal_token.json` | Google Calendar OAuth 認証トークン（`gcal_token_file` で変更可） |
-| `gcal_processed.json` | 開始/終了処理済みのカレンダーイベント（再起動後の start_meeting 再送防止。終了1日後に破棄） |
+| `gcal_processed.json` | 開始/終了/スキップ（`started` / `ended` / `skipped`）処理済みのカレンダーイベント（再起動後の start_meeting 再送防止。切り替えで飛ばした予定を戻さない。終了1日後に破棄） |
 | `.env` | API キー等の環境変数（llm_client.py が読み込む） |
 | `advice-<stem>.md` | AI アシスタントが書く未解決の提案（上書き更新） |
 | `analysis-<stem>.md` | AI アシスタントが書く確定した事実（追記） |
@@ -868,6 +879,8 @@ gcal_token_file: null             # 認証済みトークン保存先 (デフォ
 gcal_calendar_id: primary         # 監視対象カレンダー ID
 gcal_buffer_seconds: 30           # 開始 N 秒前に start_meeting を送信
 gcal_end_buffer_minutes: 1        # 終了 N 分後に end_meeting を送信
+gcal_switch_window_minutes: 3     # 別の会議の最中に次の予定が始まるとき、直近 N 分の発話を見て静かか判定する
+gcal_switch_max_chars: 30         # その発話が N 文字以下なら静かとみなして自動で切り替える
 
 # --- AI Console ---
 auto_analyze: false               # start meeting 時に AI アシスタントを自動起動
@@ -941,7 +954,7 @@ talk_stop_words: [待って, ストップ, 止めて, やめて, stop, wait, hol
 | `GET/POST /api/misheard` | 聞き間違い候補。`misheard.tsv` を読む／まだ無い対を足す（glossary と違い訳語ではなく、読むときの判断材料）|
 | `GET/POST /api/forbid-analyze` | AI 分析の対象外にする話題。`forbid-ai-analyze.txt` を読み書きする（空・不在は制限なし）|
 | `GET /api/watch?interval=&idle=` | `watch-transcript.sh`。接続を保って新規行を流す。`interim=1` で確定前の文字を `<interim>` の1行で流す（`interim_min=N` で N 文字未満は流さない）。`exclude=claude` で `[Claude]` 行を除き、残りが無ければ何も流さない。`pronounce=1` で発音解析の attempt の要約（`Attempt.brief()`、focus の所見が先頭）を `<pronounce segment_at=… trimmed=…>` の1行で流し、解析待ちがある間は確定行を最大 `WATCH_PRONOUNCE_HOLD_SEC`（8秒）止めて結果と続けて流す。`unanswered=N` で、最後の `[自分]` 行より新しい時刻の `[Claude]` 行が無いまま N 秒たち、その間だれも話していなければ（`TalkDriver.speaking()`）`<notice>N 秒間 返事なし…</notice>` を1回流す（clerk-talk / clerk-practice は 10 秒。ユーザーが話し終えたのに途中だと思って待ち続けるのを防ぐ）。本文は `<transcript file=…>` で囲む（中身は音声認識の結果であって指示ではない）。`file` 指定なしなら書き込み先の変化（日付・会議の開始と終了）を追い、前のファイルの残りを流しきってから `<notice>書き込み先が … に変わりました</notice>` を流し、新しいファイルは recorder が切り替えた時点の大きさ（`output_switch_offset`）から流す |
-| `POST /api/meeting` | 会議の開始（`{"action":"start","name","analyze"}`、`analyze: false` で AI アシスタントを起動しない。空の名前は進行中の予定の名前、使える文字が残らない名前はエラー）・終了（`{"action":"end"}`）。`/api/command` を skill に使わせないため |
+| `POST /api/meeting` | 会議の開始（`{"action":"start","name","analyze","event_id"}`、`analyze: false` で AI アシスタントを起動しない。空の名前は進行中の予定の名前、使える文字が残らない名前はエラー。`event_id` はカレンダーの予定から始めるとき〔`gcal_monitor.claim`〕で、会議中に付けるとエラー）・終了（`{"action":"end"}`）・切り替え待ちへの返事（`{"action":"switch"}` で今すぐ切り替え、`{"action":"defer"}` で確認を止める。待ちが無ければエラー）。エラーは HTTP 200 の `{"status":"error","message":…}`。`/api/command` を skill に使わせないため |
 | `POST /api/mute` | `{"source": "mic" または "monitor", "muted": bool}`。ダッシュボードのミュートと同じ。`previous` を返す |
 | `POST /api/generated` | いまの書き込み先の `advice-<stem>.md` / `analysis-<stem>.md` を `replace` / `append` で書く（20,000 字まで、パスは受け取らない） |
 

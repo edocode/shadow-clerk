@@ -27,7 +27,7 @@ def check(label: str, ok: bool, detail: str = "") -> None:
 
 
 def _event(eid: str, start_sec: int, end_sec: int, attendees: list[str]) -> dict:
-    now = datetime.datetime.utcnow()
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     fmt = lambda sec: (now + datetime.timedelta(seconds=sec)).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"id": eid, "summary": f"週次定例{eid}", "start": {"dateTime": fmt(start_sec)},
             "end": {"dateTime": fmt(end_sec)}, "attendees": [{"displayName": a} for a in attendees]}
@@ -41,7 +41,8 @@ def _monitor(events: list[dict], buffer_sec: int = 30) -> tuple[gm.GCalMonitor, 
     mon = gm.GCalMonitor({"gcal_buffer_seconds": buffer_sec})
     sent: list[str] = []
     mon._send_command = sent.append  # type: ignore[method-assign]
-    mon._wait_for_silence = lambda *a, **k: True  # type: ignore[method-assign]
+    # 会議の開始は recorder を直接呼ぶ（_open_meeting）。送った会議名だけを記録する
+    mon._open_meeting = lambda meeting, event_id, switch=False: sent.append(f"start_meeting {meeting}")  # type: ignore[method-assign]
     gm._fetch_events = lambda *a, **k: events
     return mon, sent
 

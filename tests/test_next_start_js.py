@@ -4,7 +4,7 @@
 - 説明文は 3 通り（試作 updStartCfg の文言）
 - 開始の本文: 常に /api/meeting {name, analyze: チェックの値}（名前が空なら daemon が予定の名前を付ける）
 - 言語を変えられなければ始めない。押した時点で会議中なら言語も変えず始めない。終了に失敗したら終了のトーストを出さない
-- 進行中の予定があれば名前を入れる。終了は確認なしで end_meeting
+- 候補（進行中・30 分以内・adhoc）から選び、予定なら event_id つきで開始。終了は確認なしで end_meeting
 
 実行: uv run python tests/test_next_start_js.py
 """
@@ -29,6 +29,10 @@ if shutil.which("node") is None:
 results: list[bool] = []
 
 
+def nxsoon(t: str) -> bool:
+    return "あと" in t and "分" in t
+
+
 def check(label: str, ok: bool, detail: str = "") -> None:
     print(f"[{'PASS' if ok else 'FAIL'}] {label} {detail}")
     results.append(ok)
@@ -40,7 +44,7 @@ const mkEl=()=>({textContent:'',innerHTML:'',className:'',title:'',style:{},data
   classList:{s:new Set(),add(c){this.s.add(c);},remove(c){this.s.delete(c);},
     toggle(c,f){(f===undefined?!this.s.has(c):f)?this.s.add(c):this.s.delete(c);return this.s.has(c);},contains(c){return this.s.has(c);}},
   handlers:{},addEventListener(t,f){(this.handlers[t]=this.handlers[t]||[]).push(f);},setAttribute(){},getAttribute(){return null;},
-  appendChild(c){this.children.push(c);},querySelectorAll(){return [];},querySelector(){return null;},closest(){return null;},
+  appendChild(c){this.children.push(c);},append(...c){this.children.push(...c);},replaceChildren(...c){this.children=c;},hidden:false,type:'',name:'',querySelectorAll(){return [];},querySelector(){return null;},closest(){return null;},
   focus(){},select(){},remove(){}});
 const els={};
 const document={getElementById:id=>els[id]||(els[id]=mkEl()),createElement:mkEl,querySelectorAll:()=>[],querySelector:()=>null,
@@ -68,7 +72,7 @@ const fetch=async (url,opt)=>{
   }
   gets.push(url);
   if(url.startsWith('/api/status'))return ok(MOCK.status);
-  if(url.startsWith('/api/config'))return ok({auto_analyze:MOCK.auto});
+  if(url.startsWith('/api/config'))return ok({auto_analyze:MOCK.auto,gcal_switch_window_minutes:5,gcal_switch_max_chars:20});
   if(url.startsWith('/api/gcal-events'))return ok({enabled:true,events:MOCK.events});
   if(url.startsWith('/api/meeting-settings')){
     const name=decodeURIComponent(url.split('meeting=')[1]||'');
@@ -93,7 +97,8 @@ nxInit();nxEs.onopen&&nxEs.onopen();await settle();
 const reset=()=>{posts.length=0;MOCK.status.session=null;nxState.session=null;};
 const open=async()=>{click('nxMeetingBtn');await settle();};
 const view=()=>({checked:els.nxStAssist.checked,hint:els.nxStAssistHint.textContent,cfg:els.nxStCfg.textContent,
-  name:els.nxStName.value,cal:els.nxStCal.textContent,lang:els.nxStLang.value,shown:els.nxStModal.classList.contains('show')});
+  name:els.nxStName.value,disabled:els.nxStName.disabled,cands:els.nxStCands.hidden?null:els.nxStCands.children.map(r=>r.children[1].textContent),
+  checkedIdx:els.nxStCands.children.findIndex(r=>r.children[0].checked),lang:els.nxStLang.value,shown:els.nxStModal.classList.contains('show')});
 
 /* 初期値: (auto_analyze, 会議の analyze) */
 out.init={};
@@ -103,12 +108,30 @@ for(const [auto,name] of [[true,'other'],[false,'other'],[false,'週次定例'],
   nxModal('nxStModal',false);
 }
 
-/* 進行中の予定を名前に入れる（summary の無い予定は飛ばす） */
+/* 候補: 進行中が重なれば全部・30 分以内の最も早い 1 件・終日は出さない。既定は進行中のうち開始が最も遅いもの。status は見ない */
 MOCK.auto=true;
-MOCK.events=[{start:iso(NOW-3600e3),end:iso(NOW+3600e3)},{summary:'設計レビュー',start:iso(NOW-600e3),end:iso(NOW+600e3)}];
-await open();out.cal=view();nxModal('nxStModal',false);
+const ev=(id,summary,s,e,extra)=>({id,summary,meeting:summary,start:iso(NOW+s*60e3),end:iso(NOW+e*60e3),...extra});
+MOCK.events=[ev('a','週次定例',-60,0+30),ev('b','設計レビュー',-30,60,{status:'skipped'}),ev('c','朝会',20,40),ev('d','夕会',40,60),
+  {id:'e',summary:'休み',meeting:'休み',start:'2026-10-31',end:'2026-11-01'}];
+await open();out.cands=view();
+const pickRow=i=>(els.nxStCands.children[i].children[0].handlers.change||[]).forEach(f=>f({}));
+pickRow(0);await settle();out.pick0=view();
+pickRow(3);await settle();out.pickAdhoc=view();
+await typeName('雑談');out.adhocTyped=view();
+pickRow(2);await settle();out.pickSoon=view();pickRow(3);await settle();out.adhocBack=view();
+nxModal('nxStModal',false);
+MOCK.events=[ev('a','週次定例',-60,30),ev('c','朝会',20,40)];
+await open();out.onlySoonOrOngoing=view();nxModal('nxStModal',false);
+MOCK.events=[ev('c','朝会',20,40)];
+await open();out.soonDefault=view();nxModal('nxStModal',false);
 MOCK.events=[];
 await open();out.nocal=view();nxModal('nxStModal',false);
+/* 予定を選んで開始 → event_id つき（name は event.meeting）。adhoc は event_id なし */
+reset();MOCK.events=[ev('a','週次定例',-60,30)];await open();click('nxStOk');await settle();out.startEvent=posts.slice();
+reset();MOCK.events=[ev('a','週次定例',-60,30)];await open();pickRow(1);await settle();await typeName('雑談');click('nxStOk');await settle();out.startAdhoc=posts.slice();
+MOCK.events=[];
+out.pure={c:nxStCandidates([ev('a','A',-60,30),ev('b','B',-30,60),ev('c','C',20,40),ev('d','D',40,60)],NOW),
+  none:nxStDefault({ongoing:[],soon:null}),soon:nxStDefault({ongoing:[],soon:{id:'s'}}).id};
 
 /* 開始: 初期値どおり（オン） */
 reset();await open();await typeName('週次定例');click('nxStOk');await settle();out.startOn=posts.slice();out.afterStart=view();
@@ -175,10 +198,31 @@ def main() -> int:
           and ja["nx.st_chip_no_publish"] in init["true/雑談"]["cfg"], init["true/雑談"]["cfg"])
     check("この会議の設定: 公開先・Advice・作業フォルダ", all(s in init["true/acme"]["cfg"] for s in
           (ja["nx.st_chip_notion"], ja["nx.st_chip_advice"], "/w")), init["true/acme"]["cfg"])
-    check("進行中の予定（summary あり）を名前に入れる", out["cal"]["name"] == "設計レビュー"
-          and out["cal"]["cal"] == "📅 カレンダーの予定から入力しました", repr(out["cal"]))
-    check("予定が無ければ空", out["nocal"]["name"] == "" and out["nocal"]["cal"] == "", repr(out["nocal"]))
-    check("話す言語は現在の言語から", out["cal"]["lang"] == "ja", repr(out["cal"]["lang"]))
+    ids = lambda l: [e["id"] for e in l]  # noqa: E731
+    check("候補: 進行中 2 件・30 分以内の 1 件・adhoc。終日は出ない（status は無視）",
+          out["cands"]["cands"] is not None and len(out["cands"]["cands"]) == 4
+          and "朝会" in out["cands"]["cands"][2] and ja["nx.st_cands_ongoing"] in out["cands"]["cands"][0]
+          and nxsoon(out["cands"]["cands"][2]) and out["cands"]["cands"][3] == ja["nx.st_cands_adhoc"], repr(out["cands"]))
+    check("既定は進行中のうち開始が最も遅いもの（名前が入り、入力欄は無効）",
+          out["cands"]["checkedIdx"] == 1 and out["cands"]["name"] == "設計レビュー" and out["cands"]["disabled"] is True,
+          repr(out["cands"]))
+    check("予定を選ぶと会議名がその予定になる", out["pick0"]["name"] == "週次定例" and out["pick0"]["disabled"] is True, repr(out["pick0"]))
+    check("adhoc を選ぶと入力欄が使える。打った名前は覚えている",
+          out["pickAdhoc"]["disabled"] is False and out["pickAdhoc"]["name"] == ""
+          and out["adhocTyped"]["name"] == "雑談" and out["adhocBack"]["name"] == "雑談", repr(out["adhocBack"]))
+    check("近い将来の予定も選べる", out["pickSoon"]["name"] == "朝会" and out["pickSoon"]["disabled"] is True, repr(out["pickSoon"]))
+    check("進行中があれば近い将来の予定は既定にしない・近い将来だけなら既定",
+          out["onlySoonOrOngoing"]["name"] == "週次定例" and out["soonDefault"]["name"] == "朝会"
+          and out["soonDefault"]["checkedIdx"] == 0, repr(out["soonDefault"]))
+    check("候補が無ければ候補リストは隠れ、入力欄だけ", out["nocal"]["cands"] is None and out["nocal"]["name"] == ""
+          and out["nocal"]["disabled"] is False, repr(out["nocal"]))
+    check("nxStCandidates: 進行中は重なれば全部、soon は最も早い 1 件（11:40 相当は出ない）",
+          ids(out["pure"]["c"]["ongoing"]) == ["a", "b"] and out["pure"]["c"]["soon"]["id"] == "c", repr(out["pure"]["c"]))
+    check("nxStDefault: なし → null、ongoing なし → soon", out["pure"]["none"] is None and out["pure"]["soon"] == "s")
+    check("予定を選んで開始 → name は event.meeting、event_id つき",
+          out["startEvent"] == [["/api/meeting", {"action": "start", "name": "週次定例", "event_id": "a"}]], repr(out["startEvent"]))
+    check("adhoc は event_id なし", out["startAdhoc"] == [["/api/meeting", {"action": "start", "name": "雑談"}]], repr(out["startAdhoc"]))
+    check("話す言語は現在の言語から", out["cands"]["lang"] == "ja", repr(out["cands"]["lang"]))
     check("チェックありの初期値のままなら analyze を送らない（設定に従う）",
           out["startOn"] == [["/api/meeting", {"action": "start", "name": "週次定例"}]], repr(out["startOn"]))
     check("開始したらモーダルを閉じる", out["afterStart"]["shown"] is False)

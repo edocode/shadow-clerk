@@ -18,10 +18,15 @@ The extension only accepts a `127.0.0.1` or `localhost` address, so the data
 never leaves your computer through the extension. The daemon saves the image in
 its data directory and adds one line to the transcript being recorded.
 
+In the background it also asks the daemon at the same address, every 30 seconds,
+whether a switch to the next meeting is pending. It reads the answer only to show
+a badge and one local desktop notification containing the meeting title; nothing
+is sent anywhere else.
+
 ## What it stores
 
-Only the shadow-clerk address you enter on the options page, in Chrome's extension
-storage.
+The shadow-clerk address you enter on the options page, in Chrome's extension
+storage, and the ID of the last notified switch for the browser session.
 
 ## What it does not do
 
