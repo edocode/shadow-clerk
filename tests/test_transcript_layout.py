@@ -81,6 +81,30 @@ def test_reference_dirs(tmp_path: object) -> None:
     assert layout.reference_dirs("acme", [root + "/sharable/"]) == [os.path.join(root, "sharable")]
 
 
+def test_tagged_dirs_follow_category_scope(tmp_path: object, monkeypatch: object) -> None:
+    root = str(tmp_path)
+    yaml_path = os.path.join(root, "meeting.yaml")
+    with open(yaml_path, "w", encoding="utf-8") as f:
+        f.write("meetings:\n"
+                "  - {pattern: '^iso$', tags: [alice]}\n"
+                "  - {pattern: '^priv$', tags: [Alice, x]}\n"
+                "  - {pattern: '^shr$', tags: [alice]}\n"
+                "  - {pattern: '^other$', tags: [bob]}\n"
+                "  - {pattern: '^mine$', tags: [alice]}\n")
+    monkeypatch.setenv("MEETING_CONFIG", yaml_path)  # type: ignore[attr-defined]
+    for cat, name in (("isolated", "iso"), ("private", "priv"), ("sharable", "shr"),
+                      ("sharable", "other"), ("mine", "mine")):
+        os.makedirs(os.path.join(root, cat, name))
+    layout = TranscriptLayout(root, ["private", "sharable", "isolated", "mine"])
+    d = lambda c, n: os.path.join(root, c, n)  # noqa: E731
+    assert layout.reference_dirs("iso") == [d("private", "priv"), d("sharable", "shr")]
+    assert layout.reference_dirs("priv") == [d("sharable", "shr")]
+    assert layout.reference_dirs("shr") == []
+    # ユーザーが足した区分は自分の区分だけ。タグの無い会議は何も足さない
+    assert layout.reference_dirs("mine") == []
+    assert layout.reference_dirs("other") == []
+
+
 def test_migrate_flat_files(tmp_path: object) -> None:
     root = str(tmp_path)
     for name in ("transcript-202610011000@acme.txt", "transcript-202610011000@acme-en.txt",

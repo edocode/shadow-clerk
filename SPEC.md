@@ -630,9 +630,9 @@ sequenceDiagram
 - `<区分>/<会議名>/` — 会議名の付いた回。会議名は `sanitize_meeting_name` 済みの名前
 - `<先頭の区分>/@dates/YYYY-MM/` — 会議名のない記録（日次・名前なしの会議）。`@` は会議名に残らないので衝突しない
 
-ファイル名は `@会議名` を含んだまま（どのフォルダにあってもファイル名だけで回が決まる）なので、API は従来どおりファイル名を受け、`TranscriptLayout.path()` でフルパスにする。区分（`transcript_categories`）は置き場所にすぎない。会議の区分はフォルダがあればその場所、無ければ `meeting.yaml` の `category`、それも無ければ先頭。会議ごとの設定で区分を変えるとフォルダを移す（記録中の会議は拒否）。起動時に `migrate_flat_files()` が直下に残るフラットなファイルを移す（残存ファイルで判定するので冪等。`.clerk_session` が指すパスも付け替える）。
+ファイル名は `@会議名` を含んだまま（どのフォルダにあってもファイル名だけで回が決まる）なので、API は従来どおりファイル名を受け、`TranscriptLayout.path()` でフルパスにする。区分（`transcript_categories`）は置き場所で、振る舞いはタグで読み合える範囲だけ。会議の区分はフォルダがあればその場所、無ければ `meeting.yaml` の `category`、それも無ければ先頭。会議ごとの設定で区分を変えるとフォルダを移す（記録中の会議は拒否）。起動時に `migrate_flat_files()` が直下に残るフラットなファイルを移す（残存ファイルで判定するので冪等。`.clerk_session` が指すパスも付け替える）。
 
-AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.reference_dirs()`（`ai_reference_dirs` + 会議ごとの `reference_dirs` + 従来の作業ディレクトリ）を `--add-dir` で渡す。別の会議のフォルダで動いているアシスタントは起動し直す。
+AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.reference_dirs()`（`ai_reference_dirs` + 会議ごとの `reference_dirs` + 従来の作業ディレクトリ + 同じタグの会議のフォルダ）を `--add-dir` で渡す。`meeting.yaml` の `tags` が1つでも重なる会議は互いに読み合えるが、読める区分は `READABLE` で絞る: `isolated` → `isolated`・`private`・`sharable`、`private` → `private`・`sharable`、`sharable` → `sharable`。ユーザーが足した区分は自分の区分だけ。手書きの `reference_dirs` はこの制約を受けない（例外を書くため）。別の会議のフォルダで動いているアシスタントは起動し直す。
 
 | ファイル | 説明 |
 |---|---|

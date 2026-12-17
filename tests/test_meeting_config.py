@@ -254,8 +254,10 @@ def test_analyze_three_states() -> None:
 
 def test_parse_settings() -> None:
     check("空の set は何も変えない", MeetingSettings.parse({}).fields() == {})
+    check("タグは空白を落として重複を除く",
+          MeetingSettings.parse({"tags": [" alice", "", "alice", "採用"]}).fields() == {"tags": ["alice", "採用"]})
     for body in ({"publish": "yes"}, {"publish_advice": 1}, {"analyze": "no"}, {"publish": "default"}, {"publish_to": "slack"},
-                 {"notion_url": "http://x"}, {"workdir": 3}, []):
+                 {"notion_url": "http://x"}, {"workdir": 3}, {"tags": "alice"}, []):
         try:
             MeetingSettings.parse(body)
             check(f"不正な値は拒否 {body!r}", False)

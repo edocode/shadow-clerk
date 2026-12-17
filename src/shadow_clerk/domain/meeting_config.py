@@ -85,6 +85,7 @@ class MeetingSettings:
     reference_dirs: tuple[str, ...] | None = None
     #: 会議のメモ。会議の前提・参考 URL など。AI アシスタントが起動時に読む（改行は保つ）
     context: str | None = None
+    tags: tuple[str, ...] | None = None
 
     @classmethod
     def parse(cls, data: object) -> "MeetingSettings":
@@ -104,18 +105,20 @@ class MeetingSettings:
         if notion_url is not None and not (isinstance(notion_url, str) and (
                 not notion_url.strip() or notion_url.strip().startswith("https://"))):
             raise ValueError("notion_url must be an https URL")
-        category, refs = data.get("category"), data.get("reference_dirs")
+        category, refs, tags = data.get("category"), data.get("reference_dirs"), data.get("tags")
         if category is not None and not isinstance(category, str):
             raise ValueError("category must be a string")
-        if refs is not None and not (isinstance(refs, list) and all(isinstance(r, str) for r in refs)):
-            raise ValueError("reference_dirs must be a list of strings")
+        for key, value in (("reference_dirs", refs), ("tags", tags)):
+            if value is not None and not (isinstance(value, list) and all(isinstance(r, str) for r in value)):
+                raise ValueError(f"{key} must be a list of strings")
         if (context := data.get("context")) is not None and not isinstance(context, str):
             raise ValueError("context must be a string")
         return cls(publish, workdir.strip() if workdir is not None else None, publish_to,
                    notion_url.strip() if notion_url is not None else None, publish_advice, analyze,
                    category.strip() if category is not None else None,
                    tuple(r.strip() for r in refs if r.strip()) if refs is not None else None,
-                   context.strip() if context is not None else None)
+                   context.strip() if context is not None else None,
+                   tuple(dict.fromkeys(t.strip() for t in tags if t.strip())) if tags is not None else None)
 
     def fields(self) -> dict:
         """書く値（None と "default" を除く）。YAML に書くので tuple は list にする"""
@@ -182,7 +185,7 @@ class MeetingConfig:
     DEFAULTS = {"analyze": None, "verbosity": "normal", "interval": 25,
                 "publish": True, "publish_to": "artifact", "notion_url": "", "publish_advice": False,
                 "workdir": "", "history": 3, "research": [],
-                "category": "", "reference_dirs": [], "context": ""}
+                "category": "", "reference_dirs": [], "context": "", "tags": []}
 
     def _first_match(self, meeting_name: str) -> tuple[int, dict | None]:
         """meetings[] を上から照合し、最初に一致したルールと raw 上の位置を返す"""
@@ -222,6 +225,8 @@ class MeetingConfig:
         resolved["research"] = self._research(resolved.get("research"))
         refs = resolved.get("reference_dirs")
         resolved["reference_dirs"] = [str(r) for r in refs if r] if isinstance(refs, list) else []
+        tags = resolved.get("tags")
+        resolved["tags"] = list(dict.fromkeys(str(t).strip() for t in tags if str(t).strip())) if isinstance(tags, list) else []
         resolved["category"] = str(resolved.get("category") or "")
         resolved["context"] = str(resolved.get("context") or "")
         glossary = self.raw.get("glossary")
