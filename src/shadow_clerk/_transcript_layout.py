@@ -3,7 +3,7 @@
   <root>/<区分>/<会議名>/                 会議名の付いた回のファイル一式
   <root>/<既定の区分>/@dates/YYYY-MM/     会議名のない記録（日次・名前なしの会議）
 
-区分は置き場所にすぎず、振る舞いを持たない。一覧の先頭が既定（非公開側）で、
+区分は置き場所で、振る舞いはタグで読み合える範囲（READABLE）だけ。一覧の先頭が既定（非公開側）で、
 会議名のない記録と、区分を決めていない会議はそこに入る。ファイル名は従来どおり
 `@会議名` を含む——ファイル名だけで会議が分かり、外へコピーしてもそのまま使える。
 """
@@ -14,13 +14,23 @@ import os
 import re
 import shutil
 from collections.abc import Iterable, Iterator
+from typing import TYPE_CHECKING
 
 from shadow_clerk import DATA_DIR
 from shadow_clerk._transcript_name import KNOWN_LANGUAGE_CODES, TranscriptName, sanitize_meeting_name
 
+if TYPE_CHECKING:
+    from shadow_clerk.domain.meeting_config import MeetingConfig
+
 logger = logging.getLogger("shadow-clerk")
 
 DEFAULT_CATEGORIES: tuple[str, ...] = ("private", "sharable", "isolated")
+# 同じタグの会議を読み合えるとき、その区分の会議が読める区分。ここに無い区分（ユーザーが足したもの）は自分の区分だけ
+READABLE: dict[str, tuple[str, ...]] = {
+    "isolated": ("isolated", "private", "sharable"),
+    "private": ("private", "sharable"),
+    "sharable": ("sharable",),
+}
 # `@` は sanitize_meeting_name が落とすので、会議名のフォルダと衝突しない
 UNNAMED_DIR = "@dates"
 
@@ -124,20 +134,35 @@ class TranscriptLayout:
         return d
 
     def reference_dirs(self, meeting: str, extra: Iterable[str] = ()) -> list[str]:
-        """会議中の AI が、その会議のフォルダのほかに参考にしてよいフォルダ（全体の設定 + 会議ごとの設定 + extra）。
+        """会議中の AI が、その会議のフォルダのほかに参考にしてよいフォルダ
+        （全体の設定 + 会議ごとの設定 + extra + 同じタグの会議）。
 
         相対パスはデータフォルダから数える（`sharable` や `private/1on1` と書ける）。実在するものだけ返す。
         会議のフォルダ自身、ホーム（全部が読めてしまう）、既定の作業ディレクトリ（空のフォルダ）は入れない
         """
         from shadow_clerk.domain.ai_assistant import default_workdir
         from shadow_clerk.domain.meeting_config import MeetingConfig
+        cfg = MeetingConfig.load()
+        resolved = cfg.resolve(meeting)
         skip = {self.meeting_dir(meeting) if meeting else None, os.path.expanduser("~"), default_workdir()}
         out: list[str] = []
-        for entry in (*self.references, *MeetingConfig.load().resolve(meeting)["reference_dirs"], *extra):
+        for entry in (*self.references, *resolved["reference_dirs"], *extra,
+                      *self.tagged_dirs(meeting, resolved["tags"], cfg)):
             path = os.path.normpath(os.path.join(self.root, os.path.expanduser(entry.strip())))
             if os.path.isdir(path) and path not in out and path not in skip:
                 out.append(path)
         return out
+
+    def tagged_dirs(self, meeting: str, tags: Iterable[str], cfg: "MeetingConfig") -> list[str]:
+        """タグが1つでも重なるほかの会議のフォルダ。読めるのは READABLE が許す区分の会議だけ"""
+        if not meeting or not (want := {t.casefold() for t in tags}):
+            return []
+        category = self.category_of(meeting)
+        readable = READABLE.get(category, (category,))
+        own = sanitize_meeting_name(meeting)
+        return [path for cat, name, path in self.meeting_dirs()
+                if cat in readable and name != own
+                and want & {t.casefold() for t in cfg.resolve(name)["tags"]}]
 
     def path(self, filename: str) -> str | None:
         """回に属するファイル名をフルパスにする。属さない名前・ディレクトリを跨ぐ名前は None"""

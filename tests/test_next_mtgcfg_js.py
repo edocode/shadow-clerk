@@ -121,8 +121,9 @@ out.two=snap();
 /* 変える: analyze を既定に、Advice を公開、作業フォルダは空欄（違う値なので送らない）、公開先は同じ値のまま */
 await edit('analyze','default');await edit('publish_advice','1');await edit('workdir','');await edit('publish_to','artifact');
 out.twoEdited=snap();
-posts.length=0;await click('nxMcSave');
-out.twoSave={posts:posts.slice(),shown:shown('nxMcModal'),toast:toast()};
+posts.length=0;gets.length=0;await click('nxMcSave');
+out.twoSave={posts:posts.slice(),shown:shown('nxMcModal'),toast:toast(),sel:[...nxMc.sel],pend:Object.keys(nxMc.pend),
+  refetched:gets.some(u=>u.startsWith('/api/meeting-settings'))};
 
 /* 1 件・同じ値を選び直しただけなら送らない */
 await click('nxMiMtgCfg');await pick('1on1',true);await edit('publish','1');
@@ -229,8 +230,10 @@ def main() -> int:
     check("変えた項目だけを 1 回で送る（analyze は default・空欄と同じ値は送らない）", out["twoSave"]["posts"] == [[
         "/api/meeting-settings", {"meetings": ["週次定例", "acme 社 打ち合わせ"],
                                   "set": {"analyze": "default", "publish_advice": True}}]], repr(out["twoSave"]["posts"]))
-    check("保存したら閉じてトースト", out["twoSave"]["shown"] is False and out["twoSave"]["toast"] == "2件の会議に設定しました",
-          repr(out["twoSave"]))
+    two_save = out["twoSave"]
+    check("保存しても閉じず、選択を残して取り直す", two_save["shown"] is True and two_save["toast"] == "2件の会議に設定しました"
+          and two_save["sel"] == ["週次定例", "acme 社 打ち合わせ"] and two_save["pend"] == [] and two_save["refetched"],
+          repr(two_save))
     check("同じ値なら送らない", out["noChange"]["posts"] == [] and out["noChange"]["toast"] == ja["nx.mc_nothing"],
           repr(out["noChange"]))
     check("1 件で作業フォルダを空にするのは変更", out["clearWd"] == [[
@@ -268,7 +271,7 @@ def main() -> int:
           and ja["nx.mc_none_match"] not in out["getFail"], out["getFail"][:200])
     check("日本語入力の確定の Enter では保存しない", out["enterIme"] == {"posts": 0, "shown": True}, repr(out["enterIme"]))
     check("文字の項目で Enter を押すと、その値で保存する", out["enter"] == {"posts": [["/api/meeting-settings", {
-        "meetings": ["週次定例"], "set": {"workdir": "/new"}}]], "shown": False}, repr(out["enter"]))
+        "meetings": ["週次定例"], "set": {"workdir": "/new"}}]], "shown": True}, repr(out["enter"]))
     cf = out["contextField"]
     check("contextField: 会議のメモは複数行の欄で今の値が入る", '<textarea data-k="context"' in cf and "定例のメモ</textarea>" in cf
           and ja["nx.mc_context"] in cf, cf[-600:])

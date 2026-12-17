@@ -29,7 +29,8 @@ __all__ = ["start_console_for", "_DashboardHandlerConsoleOps"]
 # 1 リクエストで送れるキー入力の上限。貼り付けを通しつつ暴走を止める
 _MAX_INPUT_CHARS = 8192
 # 会議ごとの設定モーダルが返す・書く値
-_SETTING_KEYS = ("analyze", "publish", "workdir", "publish_to", "notion_url", "publish_advice", "reference_dirs", "context")
+_SETTING_KEYS = ("analyze", "publish", "workdir", "publish_to", "notion_url", "publish_advice", "reference_dirs", "context",
+                 "tags")
 
 
 class _DashboardHandlerConsoleOps:

@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 # API は GET/POST /api/meeting-settings（現行 _daemon_dashboard_js_meeting_settings.py と同じ扱い）。
-# 変えられるのは 9 項目だけ（会議のメモ context は複数行の note 型）。区分を変えると会議のフォルダがその区分へ移る。既定（defaults）の編集やルールの並べ替えは API に無いので描かない。
+# 変えられるのは 10 項目だけ（会議のメモ context は複数行の note 型）。区分を変えると会議のフォルダがその区分へ移る。既定（defaults）の編集やルールの並べ替えは API に無いので描かない。
 # pend は保存前の変更で、API に送る形（analyze は true / false / "default"）のまま持つ
 _NEXT_JS_MTGCFG = r"""
 /* --- 会議ごとの設定: 会議をチェックで選び、選んだ会議にまとめて値を設定する --- */
-const nxMc={rows:[],sel:new Set(),pend:{},path:'',auto:false,after:null,loadErr:false,cats:[]};
+const nxMc={rows:[],sel:new Set(),pend:{},path:'',auto:false,after:null,extra:'',loadErr:false,cats:[]};
 const nxMcFields=[
   ['nx.mc_g_ai',[['analyze','analyze'],['context','note'],['workdir','text']]],
-  ['nx.mc_g_place',[['category','category'],['reference_dirs','dirs']]],
+  ['nx.mc_g_place',[['category','category'],['tags','dirs'],['reference_dirs','dirs']]],
   ['nx.mc_g_publish',[['publish','bool'],['publish_to','dest'],['notion_url','text'],['publish_advice','bool']]],
 ];
 const nxMcTypes=Object.fromEntries(nxMcFields.flatMap(g=>g[1]));
@@ -108,9 +108,10 @@ async function nxMcLoad(extra){
   });
   nxEl('nxMcPath').textContent=nxMc.path?nxFmt('nx.mc_path',{path:nxMc.path}):'';
 }
-/* after: 閉じたあとに呼ぶ（開始モーダルの「変更」から来たら開始モーダルに戻す） */
+/* after: 閉じたあとに呼ぶ（開始モーダルの「変更」から来たら開始モーダルに戻す）。
+   保存しても閉じない（続けて別の会議を変えられる）。開始モーダルから来たときだけ、保存で閉じて戻る */
 async function nxOpenMeetingSettings(name,after){
-  nxMc.after=after||null;
+  nxMc.after=after||null;nxMc.extra=name||'';
   nxMc.sel=new Set(name?[name]:[]);
   nxEl('nxMcQ').value='';nxEl('nxMcOnly').checked=false;
   nxMc.rows=[];nxMc.loadErr=false;nxMcRender();
@@ -134,13 +135,15 @@ function nxMcUrlOk(set){
 }
 async function nxMcSave(){
   const names=[...nxMc.sel],set={...nxMc.pend},err=nxEl('nxMcErr');
-  if(!names.length||!Object.keys(set).length){nxToast(I18N['nx.mc_nothing']);nxMcClose();return;}
+  if(!names.length||!Object.keys(set).length){nxToast(I18N['nx.mc_nothing']);return;}
   if(!nxMcUrlOk(set)){err.textContent=I18N['nx.mc_notion_bad'];return;}
   let r=null;
   try{r=await nxApi('/api/meeting-settings',{meetings:names,set});}catch(e){}
   if(!r||r.status!=='ok'){err.textContent=r&&r.message||I18N['nx.mc_save_failed'];return;}
   nxToast(nxFmt('nx.mc_saved',{n:names.length}));
-  nxMcClose();
+  if(nxMc.after){nxMcClose();return;}
+  await nxMcLoad(nxMc.extra);
+  nxMcRender();
 }
 function nxMtgCfgInit(){
   nxEl('nxMcQ').addEventListener('input',nxMcRenderList);
