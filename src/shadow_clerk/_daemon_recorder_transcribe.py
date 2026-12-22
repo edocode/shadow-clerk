@@ -30,11 +30,14 @@ from shadow_clerk._daemon_dashboard import LogBuffer, FileWatcher, DashboardHand
 from shadow_clerk.domain import Speaker, TranscriptLine
 from shadow_clerk._daemon_kana_hint import KanaHinter
 from shadow_clerk._daemon_pronounce import PronounceDriver
+from shadow_clerk._daemon_speaker_diarization import Identification
 from shadow_clerk._daemon_talk import TalkDriver
 from shadow_clerk._daemon_voice_sidecar import append_voice
 from shadow_clerk._daemon_voiceprint_clusters import majority_shape, voiceprint_number
 from shadow_clerk._daemon_voiceprint_match import is_own_voice, match_cluster
-from shadow_clerk.domain.voiceprint import PersonName, SampleOrigin, SampleStatus, VoiceSample
+from shadow_clerk.domain.voiceprint import (
+    TENTATIVE_MARK, PersonName, SampleOrigin, SampleStatus, VoiceSample, mixed_label,
+)
 from shadow_clerk._transcript_attendees import read_attendees
 
 logger = logging.getLogger("shadow-clerk")
@@ -69,10 +72,12 @@ class _RecorderTranscribeMixin:
                 f.flush()
 
     def _append_voice(self, timestamp: str, label: str, embedding: Any, duration: float | None = None,
-                      cluster: str | None = None, auto: bool = False) -> None:
+                      cluster: str | None = None, auto: bool = False,
+                      sample: bool = True, mixed: tuple[str, str] | None = None) -> None:
         """声紋サイドカーに追記する。名前付け・声紋削除の書き換えと同じ transcript_lock で直列化する"""
         with self.transcript_lock:
-            append_voice(self.output_path, timestamp, label, embedding, duration, cluster=cluster, auto=auto)
+            append_voice(self.output_path, timestamp, label, embedding, duration, cluster=cluster, auto=auto,
+                         sample=sample, mixed=mixed)
 
     def _resolve_display_label(self, cluster_label: str) -> tuple[str, bool]:
         """会議内クラスタを声紋と照合した (表示ラベル, 名前が付いたか)。
@@ -92,6 +97,21 @@ class _RecorderTranscribeMixin:
                 logger.warning("声紋照合できないので会議内ラベルのまま書く: %s", e)
             return cluster_label, False
         return label, label != cluster_label
+
+    def _write_identified(self, result: Identification, timestamp: str, duration: float) -> str:
+        """話者分離の結果から表示ラベルを決めて返す。声紋の登録が有効ならサイドカーにも残す"""
+        enrollment = load_config().get("speaker_enrollment", False)
+        label, auto = self._resolve_display_label(result.label) if enrollment else (result.label, False)
+        mixed: tuple[str, str] | None = None
+        if result.second:
+            other, other_auto = self._resolve_display_label(result.second) if enrollment else (result.second, False)
+            # どちらも同じ人の名前になるなら、1 人が 2 つのラベルに割れているだけ
+            if label.removesuffix(TENTATIVE_MARK) != other.removesuffix(TENTATIVE_MARK):
+                label, auto, mixed = mixed_label(label, other), auto or other_auto, (result.label, result.second)
+        if enrollment:
+            self._append_voice(timestamp, label, result.embedding, duration, cluster=result.label, auto=auto,
+                               sample=result.sample, mixed=mixed)
+        return label
 
     def start_self_enroll(self) -> None:
         """「自分の声を登録」: これから SELF_ENROLL_SEC 秒のマイクの声を、照合なしで自分の声紋の基準として取る"""
@@ -283,15 +303,7 @@ class _RecorderTranscribeMixin:
         if file_speaker == Speaker.OTHER and load_config().get("speaker_diarization", False):
             self.diarizer.bind_output(self.output_path)
             result = self.diarizer.identify_speaker(segment)
-            if result is None:
-                speaker_label = "相手?"
-            else:
-                cluster_label, embedding = result.label, result.embedding
-                speaker_label = cluster_label
-                if load_config().get("speaker_enrollment", False):
-                    speaker_label, auto = self._resolve_display_label(cluster_label)
-                    self._append_voice(timestamp, speaker_label, embedding, len(segment) / SAMPLE_RATE,
-                                       cluster=cluster_label, auto=auto)
+            speaker_label = "相手?" if result is None else self._write_identified(result, timestamp, duration)
         elif file_speaker == Speaker.SELF and not self.talk.active:
             self._enroll_self_voice(segment, timestamp)
         # 聞き間違いの目印。捨てる行の分まで計算しないよう、フィルタを通った後に付ける
