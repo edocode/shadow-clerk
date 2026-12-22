@@ -635,7 +635,7 @@ custom_commands:
     action: "xdg-open https://mail.google.com"
 ```
 
-- `pattern`: Regular expression (case-insensitive)
+- `pattern`: Regular expression (case-insensitive). Hiragana and katakana, and full-width and half-width characters, are treated as the same, so `ワンオンワン` also matches a transcript of `わんおんわん`
 - `action`: Shell command to execute
 
 Start the meeting analysis by voice. This pattern fires when you say it while

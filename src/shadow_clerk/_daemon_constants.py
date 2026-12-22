@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import unicodedata
 from shadow_clerk import DATA_DIR, CONFIG_FILE
 
 # --- オプショナル依存パッケージ ---
@@ -384,12 +385,23 @@ def build_wake_word_patterns(wake_word: str | None) -> tuple[re.Pattern, re.Patt
 VOICE_CMD_PREFIX, VOICE_CMD_SUFFIX = build_wake_word_patterns(
     str(DEFAULT_CONFIG["wake_word"])
 )
+def fold_command_text(text: str) -> str:
+    """音声コマンドの照合用に表記をそろえる。全角・半角（NFKC）とひらがな→カタカナ。
+    音声認識のエンジンによって「ワンオンワン」が「わんおんわん」になっても同じコマンドに当たるように"""
+    return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in unicodedata.normalize("NFKC", text))
+
+
+def compile_command_pattern(pattern: str) -> re.Pattern:
+    """コマンドのパターン（組み込み・custom_commands）。照合する文と同じく fold_command_text でそろえる"""
+    return re.compile(fold_command_text(pattern), re.IGNORECASE)
+
+
 VOICE_COMMANDS = [
-    (re.compile(r"(言語設定なし|unset\s*language)", re.IGNORECASE), "unset_language"),
-    (re.compile(r"(言語.*(日本語|ja)|language.*ja)", re.IGNORECASE), "set_language ja"),
-    (re.compile(r"(言語.*(英語|en)|language.*en)", re.IGNORECASE), "set_language en"),
-    (re.compile(r"(会議.*開始|start\s*meeting)", re.IGNORECASE), "start_meeting"),
-    (re.compile(r"(会議.*終了|end\s*meeting)", re.IGNORECASE), "end_meeting"),
-    (re.compile(r"(翻訳.*(?:開始|始め)|(?:本|ほん)やく.*(?:開始|始め)|start\s*translat)", re.IGNORECASE), "translate_start"),
-    (re.compile(r"(翻訳.*(?:停止|止め)|(?:本|ほん)やく.*(?:停止|止め)|stop\s*translat)", re.IGNORECASE), "translate_stop"),
+    (compile_command_pattern(r"(言語設定なし|unset\s*language)"), "unset_language"),
+    (compile_command_pattern(r"(言語.*(日本語|ja)|language.*ja)"), "set_language ja"),
+    (compile_command_pattern(r"(言語.*(英語|en)|language.*en)"), "set_language en"),
+    (compile_command_pattern(r"(会議.*開始|start\s*meeting)"), "start_meeting"),
+    (compile_command_pattern(r"(会議.*終了|end\s*meeting)"), "end_meeting"),
+    (compile_command_pattern(r"(翻訳.*(?:開始|始め)|(?:本|ほん)やく.*(?:開始|始め)|start\s*translat)"), "translate_start"),
+    (compile_command_pattern(r"(翻訳.*(?:停止|止め)|(?:本|ほん)やく.*(?:停止|止め)|stop\s*translat)"), "translate_stop"),
 ]

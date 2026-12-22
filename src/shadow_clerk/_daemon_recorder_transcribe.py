@@ -34,7 +34,7 @@ from shadow_clerk._daemon_speaker_diarization import Identification
 from shadow_clerk._daemon_talk import TalkDriver
 from shadow_clerk._daemon_voice_sidecar import append_voice
 from shadow_clerk._daemon_voiceprint_clusters import majority_shape, voiceprint_number
-from shadow_clerk._daemon_voiceprint_match import is_own_voice, match_cluster
+from shadow_clerk._daemon_voiceprint_match import is_own_voice, resolve_label
 from shadow_clerk.domain.voiceprint import (
     TENTATIVE_MARK, PersonName, SampleOrigin, SampleStatus, VoiceSample, mixed_label,
 )
@@ -86,11 +86,9 @@ class _RecorderTranscribeMixin:
         会議内ラベルのまま返し、warning は transcript（会議）ごとに 1 回だけ出す
         """
         try:
-            attendees = set(read_attendees(self.output_path))
-            if attendees and (me := str(load_config().get("self_name") or "").strip()):
-                attendees.add(me)  # 自分は必ず出席している（会議室で他の人のマイクから届く声）
-            label = match_cluster(self.diarizer.cluster_embeddings(cluster_label), self.voiceprints.candidate_pools(),
-                                  attendees).display_label(cluster_label)
+            label = resolve_label(cluster_label, self.diarizer.cluster_embeddings(cluster_label),
+                                  self.voiceprints.candidate_pools(), read_attendees(self.output_path),
+                                  str(load_config().get("self_name") or "").strip())
         except Exception as e:
             if self._voiceprint_warned_path != self.output_path:
                 self._voiceprint_warned_path = self.output_path
