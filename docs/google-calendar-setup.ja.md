@@ -66,14 +66,16 @@ clerk-util write-config-value gcal_credentials_file ~/credentials.json
 gcal_integration: true
 gcal_credentials_file: ~/credentials.json
 gcal_calendar_id: primary          # カレンダー ID (primary = 既定のカレンダー)
-gcal_buffer_minutes: 2             # 予定の N 分前に start_meeting を送る
+gcal_buffer_seconds: 30            # 予定の N 秒前に会議を始める
 gcal_end_buffer_minutes: 1         # 予定の終了から N 分後に end_meeting を送る
 gcal_token_file: null              # トークンの保存先 (null = データディレクトリ)
 ```
 
+以前の `gcal_buffer_minutes` は、次にデーモンを起動したときに `gcal_buffer_seconds` へ移します。
+
 ## 動作
 
-有効にすると、clerk-daemon が 60 秒ごとに Google Calendar を確認します。予定の開始が近づくと（`gcal_buffer_minutes` 以内）、自動で次を行います。
+有効にすると、clerk-daemon が 60 秒ごとに Google Calendar を確認します。予定の開始の `gcal_buffer_seconds` 秒前になると、自動で次を行います。
 
 1. `start_meeting <予定名>` コマンドを送る
 2. `transcript-YYYYMMDDHHMM@予定名.txt` を作る

@@ -66,14 +66,16 @@ Optional settings:
 gcal_integration: true
 gcal_credentials_file: ~/credentials.json
 gcal_calendar_id: primary          # Calendar ID (primary = default calendar)
-gcal_buffer_minutes: 2             # Send start_meeting N minutes before event starts
+gcal_buffer_seconds: 30            # Start the meeting N seconds before the event starts
 gcal_end_buffer_minutes: 1         # Send end_meeting N minutes after event ends
 gcal_token_file: null              # Token save path (null = data directory)
 ```
 
+An older `gcal_buffer_minutes` value is converted to `gcal_buffer_seconds` the next time the daemon starts.
+
 ## How It Works
 
-Once enabled, clerk-daemon polls Google Calendar every 60 seconds. When an event is about to start (within `gcal_buffer_minutes`), it automatically:
+Once enabled, clerk-daemon polls Google Calendar every 60 seconds. When an event is about to start (`gcal_buffer_seconds` before it), it automatically:
 
 1. Sends a `start_meeting <EventTitle>` command
 2. Creates `transcript-YYYYMMDDHHMM@EventTitle.txt`
