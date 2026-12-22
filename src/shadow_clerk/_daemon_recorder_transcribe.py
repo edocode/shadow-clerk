@@ -286,7 +286,7 @@ class _RecorderTranscribeMixin:
             if result is None:
                 speaker_label = "相手?"
             else:
-                cluster_label, embedding = result
+                cluster_label, embedding = result.label, result.embedding
                 speaker_label = cluster_label
                 if load_config().get("speaker_enrollment", False):
                     speaker_label, auto = self._resolve_display_label(cluster_label)

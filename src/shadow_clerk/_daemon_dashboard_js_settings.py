@@ -30,6 +30,7 @@ const CFG_FIELDS=[
   {key:'speaker_diarization',simple:1,label:I18N['cfg.speaker_diarization'],type:'bool'},
   {key:'speaker_enrollment',label:I18N['cfg.speaker_enrollment'],type:'bool'},
   {key:'diarization_threshold',when:{k:'speaker_diarization'},label:I18N['cfg.diarization_threshold'],type:'select',opts:['0.50','0.55','0.60','0.65','0.70','0.75','0.80']},
+  {key:'diarization_sample_threshold',when:{k:'speaker_diarization'},label:I18N['cfg.diarization_sample_threshold'],type:'select',opts:['0.50','0.55','0.60','0.65','0.70','0.75','0.80']},
   {key:'diarization_min_sec',when:{k:'speaker_diarization'},label:I18N['cfg.diarization_min_sec'],type:'select',opts:['1.0','1.5','2.0','2.5','3.0']},
   {key:'voiceprint_max_samples',label:I18N['cfg.voiceprint_max_samples'],type:'number'},
   {key:'voiceprint_min_sec',label:I18N['cfg.voiceprint_min_sec'],type:'number',float:true},

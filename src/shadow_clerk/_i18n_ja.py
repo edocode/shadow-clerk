@@ -347,6 +347,7 @@ STRINGS_JA: dict[str, str] = {
     "cfg.speaker_diarization": "話者分離（相手側）",
     "cfg.speaker_enrollment": "声紋の登録（声紋をローカルに保存。既定は無効）",
     "cfg.diarization_threshold": "話者分離のしきい値（低いほど同じ人が分かれにくい）",
+    "cfg.diarization_sample_threshold": "話者分離: 声の見本にするしきい値（これ未満の一致は名前だけ付け、見本にしない）",
     "cfg.diarization_min_sec": "話者分離の最短発話（秒）",
     "cfg.voiceprint_max_samples": "1人あたりの声紋の最大件数",
     "cfg.voiceprint_min_sec": "声紋に使う発話の最短秒数",

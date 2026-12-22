@@ -13,6 +13,7 @@ import pytest
 from unittest.mock import patch, MagicMock
 
 from shadow_clerk._daemon_speaker_diarization import (
+    Identification,
     SpeakerDiarizer,
     _cosine_similarity,
     _generate_label,
@@ -158,7 +159,7 @@ def test_label_index_roundtrip():
     assert label_index("太郎") is None
 
 
-# --- identify_speaker は (ラベル, 埋め込み) を返す ---
+# --- identify_speaker は Identification を返す ---
 
 def _unit(*xs: float) -> np.ndarray:
     v = np.array(xs, dtype=np.float32)
@@ -168,6 +169,7 @@ def _unit(*xs: float) -> np.ndarray:
 def _fake(d: SpeakerDiarizer, monkeypatch, emb: np.ndarray) -> None:
     monkeypatch.setattr(d, "extract_embedding", lambda a: emb)
     monkeypatch.setattr(d, "_threshold", lambda: 0.7)
+    monkeypatch.setattr(d, "_sample_threshold", lambda: 0.7)
     monkeypatch.setattr(d, "_min_sec", lambda: 1.0)
 
 
@@ -177,8 +179,8 @@ def test_identify_returns_label_and_embedding(monkeypatch):
     _fake(d, monkeypatch, e)
     result = d.identify_speaker(_silence(2.0))
     assert result is not None
-    label, emb = result
-    assert label == "相手A" and np.allclose(emb, e)
+    assert result.label == "相手A" and np.allclose(result.embedding, e)
+    assert result.sample and result.second is None
 
 
 # --- 出力先ファイルの続き番号 ---
@@ -191,7 +193,7 @@ def test_bind_output_continues_numbering(tmp_path, monkeypatch):
     d = SpeakerDiarizer()
     _fake(d, monkeypatch, _unit(1, 0))
     d.bind_output(str(t))
-    assert d.identify_speaker(_silence(2.0))[0] == "相手D"
+    assert d.identify_speaker(_silence(2.0)).label == "相手D"
 
 
 def test_invalid_utf8_in_transcript_does_not_break_numbering(tmp_path, monkeypatch):
@@ -202,7 +204,7 @@ def test_invalid_utf8_in_transcript_does_not_break_numbering(tmp_path, monkeypat
     d = SpeakerDiarizer()
     _fake(d, monkeypatch, _unit(1, 0))
     d.bind_output(str(t))
-    assert d.identify_speaker(_silence(2.0))[0] == "相手D"
+    assert d.identify_speaker(_silence(2.0)).label == "相手D"
 
 
 def test_bind_output_same_path_keeps_clusters(tmp_path, monkeypatch):
@@ -210,9 +212,9 @@ def test_bind_output_same_path_keeps_clusters(tmp_path, monkeypatch):
     _fake(d, monkeypatch, _unit(1, 0))
     a = str(tmp_path / "transcript-20261009.txt")
     d.bind_output(a)
-    assert d.identify_speaker(_silence(2.0))[0] == "相手A"
+    assert d.identify_speaker(_silence(2.0)).label == "相手A"
     d.bind_output(a)
-    assert d.identify_speaker(_silence(2.0))[0] == "相手A"
+    assert d.identify_speaker(_silence(2.0)).label == "相手A"
     assert d._next_idx == 1
 
 
@@ -223,7 +225,7 @@ def test_bind_output_new_path_drops_clusters(tmp_path, monkeypatch):
     d.identify_speaker(_silence(2.0))
     d.bind_output(str(tmp_path / "transcript-202610091000.txt"))
     assert d._session_speakers == {}
-    assert d.identify_speaker(_silence(2.0))[0] == "相手A"
+    assert d.identify_speaker(_silence(2.0)).label == "相手A"
 
 
 _FORK_SCRIPT = """
@@ -283,3 +285,66 @@ def test_truncated_sidecar_does_not_break_numbering(tmp_path):
     with open(voices_path(str(t)), "ab") as f:
         f.write('{"ts": "2026-10-09 10:00:01", "cluster": "相手'.encode("utf-8")[:-1])
     assert max_label_index(str(t)) == 2
+
+
+# --- 確実な一致だけをサンプルにする / 2 人に似た発話 ---
+
+def _at(a: float, b: float | None = None) -> np.ndarray:
+    """A（1 軸目）との類似度が a、B（2 軸目）との類似度が b の単位ベクトル。b を省くと 3 軸目は 0"""
+    b = float(np.sqrt(1 - a * a)) if b is None else b
+    return np.array([a, b, np.sqrt(max(0.0, 1 - a * a - b * b))], dtype=np.float32)
+
+
+def _feed(d: SpeakerDiarizer, monkeypatch, *embs: np.ndarray, sec: float = 5.0) -> list[Identification]:
+    monkeypatch.setattr(d, "_threshold", lambda: 0.5)
+    monkeypatch.setattr(d, "_sample_threshold", lambda: 0.6)
+    monkeypatch.setattr(d, "_min_sec", lambda: 1.0)
+    out = []
+    for e in embs:
+        monkeypatch.setattr(d, "extract_embedding", lambda a, e=e: e)
+        r = d.identify_speaker(_silence(sec))
+        assert r is not None
+        out.append(r)
+    return out
+
+
+def test_mixed_utterance_does_not_bridge_two_people(monkeypatch):
+    """2 人の声が混ざって弱く一致した発話を挟んでも、2 人目は別のまとまりになる"""
+    r = _feed(SpeakerDiarizer(), monkeypatch, _at(1.0), _at(0.55), _at(0.0))
+    assert [(x.label, x.sample) for x in r] == [("相手A", True), ("相手A", False), ("相手B", True)]
+
+
+def test_strong_match_becomes_a_sample(monkeypatch):
+    d = SpeakerDiarizer()
+    r = _feed(d, monkeypatch, _at(1.0), _at(0.61))
+    assert r[1].sample and len(d.cluster_embeddings("相手A")) == 2
+
+
+def test_similar_to_two_people(monkeypatch):
+    d = SpeakerDiarizer()
+    r = _feed(d, monkeypatch, *[_at(1.0)] * 3, *[_at(0.0)] * 3, _at(0.8), _at(0.65))
+    assert [(x.label, x.second, x.sample) for x in r[-2:]] == [("相手A", "相手B", False), ("相手B", "相手A", False)]
+    assert len(d.cluster_embeddings("相手A")) == len(d.cluster_embeddings("相手B")) == 3
+
+
+@pytest.mark.parametrize("a, b, emb, sec", [
+    pytest.param([_at(1.0)] * 3, [_at(0.0)] * 3, _at(0.8), 3.9, id="短い"),
+    pytest.param([_at(1.0)] * 3, [_at(0.0)] * 2, _at(0.8), 5.0, id="サンプルが少ない"),
+    pytest.param([_at(1.0)] * 3, [_at(0.0)] * 3, _at(0.65, 0.44), 5.0, id="2番目が遠い"),
+    pytest.param([_at(1.0)] * 3, [_at(0.0)] * 3, _at(0.85, 0.5), 5.0, id="差が大きい"),
+    pytest.param([_at(1.0)] * 3, [_at(0.6)] * 3, _at(0.95), 5.0, id="1人が2つに割れている"),
+])
+def test_not_similar_to_two_people(monkeypatch, a, b, emb, sec):
+    d = SpeakerDiarizer()
+    d._session_speakers = {"相手A": list(a), "相手B": list(b)}
+    (r,) = _feed(d, monkeypatch, emb, sec=sec)
+    assert (r.label, r.second, r.sample) == ("相手A", None, True)
+
+
+def test_sample_threshold_is_at_least_the_match_threshold(monkeypatch):
+    """diarization_threshold を 0.70 で保存済みの人のまとめ方を変えない"""
+    import shadow_clerk._daemon_speaker_diarization as mod
+    for cfg, want in (({"diarization_threshold": 0.70}, 0.70), ({"diarization_threshold": 0.5}, 0.60),
+                      ({"diarization_threshold": 0.5, "diarization_sample_threshold": 0.65}, 0.65)):
+        monkeypatch.setattr(mod, "load_config", lambda cfg=cfg: cfg)
+        assert SpeakerDiarizer()._sample_threshold() == want

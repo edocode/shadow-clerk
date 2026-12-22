@@ -19,6 +19,7 @@ import shadow_clerk._daemon_voiceprint_clusters as cluster_mod  # noqa: E402
 import shadow_clerk._daemon_voiceprint_match as match_mod  # noqa: E402
 import shadow_clerk._daemon_voiceprint_store as store_mod  # noqa: E402
 from shadow_clerk._daemon_recorder_transcribe import _RecorderTranscribeMixin  # noqa: E402
+from shadow_clerk._daemon_speaker_diarization import Identification  # noqa: E402
 from shadow_clerk._daemon_voice_sidecar import read_voices  # noqa: E402
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore  # noqa: E402
 from shadow_clerk.domain import TranscriptLine  # noqa: E402
@@ -47,10 +48,10 @@ class _Diarizer:
     def bind_output(self, path: str) -> None:
         pass
 
-    def identify_speaker(self, segment: np.ndarray) -> tuple[str, np.ndarray]:
+    def identify_speaker(self, segment: np.ndarray) -> Identification:
         emb = _near_alice()
         self.clusters.setdefault("相手A", []).append(emb)
-        return "相手A", emb
+        return Identification("相手A", emb)
 
     def cluster_embeddings(self, label: str) -> list[np.ndarray]:
         return list(self.clusters.get(label, []))

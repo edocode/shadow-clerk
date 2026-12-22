@@ -41,6 +41,12 @@ VAD_PRE_ROLL_FRAMES = 10
 PRONOUNCE_MIN_CLEAR_SEC = SILENCE_FRAMES_THRESHOLD * FRAME_DURATION_MS / 1000 + 0.5
 SELF_VOICEPRINT_INTERVAL_SEC = 60.0  # マイクの声から自分の声紋を取る最短の間隔（毎回取ると CPU を食う）
 SELF_VOICEPRINT_MAX = 30  # マイク由来の自分の声紋の保存件数（由来ごとに、届いた声のサンプルとは別に数える）
+# 2 人に似た発話（「A or B?」）とみなす条件
+MIXED_MIN_SEC = 4.0  # これより短い発話は 1 人でも似方が不安定なので調べない
+MIXED_MIN_SAMPLES = 3  # 両方の話者に必要な見本の件数
+MIXED_SECOND_MIN = 0.45  # 2 番目の話者の重心との最低の類似度
+MIXED_MAX_GAP = 0.30  # 1 番目と 2 番目の類似度の差の上限（未満）
+MIXED_SAME_PERSON = 0.50  # 重心どうしがこれ以上似ていれば、1 人が 2 つのラベルに割れたものとみなす
 SELF_ENROLL_SEC = 60.0  # 「自分の声を登録」を押してからマイクの声を基準として取る時間
 SELF_BASELINE_MIN = 3  # 自動で取り始めるのに要る基準の件数（自動で取った分は数えない。他の人の声が混ざって基準がずれないように）
 MIN_SEGMENT_DURATION = 0.5  # 最小セグメント長(秒)
@@ -172,7 +178,8 @@ DEFAULT_CONFIG = {
     # 話者分離 (diarization extra)。声紋の保存は speaker_enrollment を別に有効にしたときだけ
     "speaker_diarization": False,
     "speaker_enrollment": False,
-    "diarization_threshold": 0.70,  # コサイン類似度
+    "diarization_threshold": 0.50,  # コサイン類似度。これ以上で最も似た話者のラベルを付ける
+    "diarization_sample_threshold": 0.60,  # これ以上の発話だけ話者の見本にする（弱い一致が別の人をつなぐのを防ぐ）
     "diarization_min_sec": 1.0,     # 識別する発話の最短秒数
     "voiceprint_max_samples": 200,  # 1人あたりの声紋の保存件数
     "voiceprint_min_sec": 3.0,  # これより短い発話は声紋に足さない
