@@ -73,3 +73,26 @@ def test_api_errors_notify_dashboard(failure: str) -> None:
     assert "何か質問です" in payload["message"]
     assert "502" not in payload["message"]
     assert host.executed == []
+
+
+def test_hiragana_transcript_matches_katakana_custom_command() -> None:
+    """音声認識がひらがなで出しても（parakeet-ja など）、カタカナで書いたコマンドに一致する"""
+    from shadow_clerk._daemon_constants import compile_command_pattern
+    host = Host()
+    host._custom_commands = [(compile_command_pattern("1on1|ワンオンワン"), "open 1on1")]
+    for text in ("わんおんわん。", "ワンオンワン", "ﾜﾝｵﾝﾜﾝ", "１ｏｎ１"):
+        host.executed = []
+        assert host._execute_local_command(text), text
+        assert host.executed == ["custom_exec open 1on1"], text
+
+
+def test_katakana_transcript_matches_hiragana_builtin() -> None:
+    host = Host()
+    assert host._match_command_body("ホンヤク開始", llm_fallback=False) == "translate_start"
+    assert host._match_command_body("ほんやく停止", llm_fallback=False) == "translate_stop"
+
+
+def test_llm_query_keeps_original_text() -> None:
+    host = Host()
+    with patch("shadow_clerk._daemon_recorder_command.load_config", return_value={"api_endpoint": "https://example.invalid"}):
+        assert host._match_command_body("きょうの天気は？") == "llm_query きょうの天気は？"

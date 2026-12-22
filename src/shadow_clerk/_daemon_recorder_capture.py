@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 from shadow_clerk import DATA_DIR
 from shadow_clerk._daemon_constants import (
-    SAMPLE_RATE, FRAME_SIZE, CHANNELS, DTYPE,
+    compile_command_pattern, SAMPLE_RATE, FRAME_SIZE, CHANNELS, DTYPE,
     SELF_VOICEPRINT_INTERVAL_SEC, SESSION_FILE,
     STREAM_STALL_SEC, STREAM_CHECK_INTERVAL, STREAM_RESOLVE_INTERVAL, STREAM_RETRY_SEC,
     STREAM_DEGRADED_RETRY_SEC, STREAM_DEGRADED_RETRY_MAX_SEC,
@@ -162,8 +162,7 @@ class _RecorderCaptureMixin(_RecorderMonitorBackendMixin):
         self._custom_commands = []
         for entry in config.get("custom_commands") or []:
             try:
-                pat = re.compile(entry["pattern"], re.IGNORECASE)
-                self._custom_commands.append((pat, entry["action"]))
+                self._custom_commands.append((compile_command_pattern(entry["pattern"]), entry["action"]))
             except (KeyError, re.error) as e:
                 logger.warning("カスタムコマンド定義エラー: %s — %s", entry, e)
 
