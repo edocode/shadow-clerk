@@ -19,7 +19,7 @@ from shadow_clerk.domain import MEETING_END_MARKER, MeetingSession, meeting_star
 from shadow_clerk._daemon_constants import (
     SESSION_FILE,
     VOICE_CMD_PREFIX, VOICE_CMD_SUFFIX, VOICE_COMMANDS,
-    build_wake_word_patterns,
+    build_wake_word_patterns, fold_command_text,
     pynput_keyboard, _HAS_PYNPUT, evdev, _ecodes, _HAS_EVDEV,
 )
 from shadow_clerk._daemon_config import load_config, get_translation_provider, _builtin_command_descs
@@ -45,13 +45,14 @@ class _RecorderCommandMixin:
         body = text.strip()
         if not body:
             return None
+        key = fold_command_text(body)
         # 1. 組み込みコマンド（優先）
         for pattern, command in VOICE_COMMANDS:
-            if pattern.search(body):
+            if pattern.search(key):
                 return command
         # 2. カスタムコマンド
         for pattern, action in self._custom_commands:
-            if pattern.search(body):
+            if pattern.search(key):
                 return f"custom_exec {action}"
         # 3. LLM フォールバック（API 設定済み or claude プロバイダの場合）
         config = load_config()
@@ -584,13 +585,14 @@ class _RecorderCommandMixin:
 
         else:
             # LLM が description 側の文字列を返した場合、パターンに再マッチ
+            key = fold_command_text(cmd)
             for pattern, mapped_cmd in VOICE_COMMANDS:
-                if pattern.search(cmd):
+                if pattern.search(key):
                     logger.info("コマンド再マッチ(builtin): %s → %s", cmd, mapped_cmd)
                     self._execute_command(mapped_cmd)
                     return
             for pattern, action in self._custom_commands:
-                if pattern.search(cmd):
+                if pattern.search(key):
                     logger.info("コマンド再マッチ(custom): %s → %s", cmd, action)
                     logger.info(t("rec.custom_exec", action=action))
                     subprocess.Popen(action, shell=True)

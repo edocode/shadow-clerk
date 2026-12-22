@@ -38,7 +38,7 @@ Python スクリプト。常駐してリアルタイムに文字起こしを行�
   - 「シェルク、言語設定なし」/ "clerk, unset language" — 言語を自動検出に戻す
   - 「シェルク、翻訳開始」/ "clerk, start translation" — 翻訳ループを開始
   - 「シェルク、翻訳停止」/ "clerk, stop translation" — 翻訳ループを停止
-- **カスタム音声コマンド**: config.yaml の `custom_commands` リストで独自コマンドを登録できる
+- **カスタム音声コマンド**: config.yaml の `custom_commands` リストで独自コマンドを登録できる。照合はパターンと文字起こしの両方を `fold_command_text`（NFKC + ひらがな→カタカナ）でそろえてから行う
   - `pattern`: 正規表現（IGNORECASE で適用）
   - `action`: シェルコマンド文字列（`subprocess.Popen(shell=True)` で実行）
   - 組み込みコマンドより低い優先度で評価される
