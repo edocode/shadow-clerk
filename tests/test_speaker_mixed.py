@@ -129,3 +129,14 @@ def test_old_history_without_mixed_parses() -> None:
     d.pop("mixed", None)
     r = NamingRecord.parse(json.dumps(d))
     assert r is not None and r.lines == (A1,) and r.mixed == ()
+
+
+def test_deleting_a_person_removes_mixed_rows_of_that_person() -> None:
+    """人を消したら、その人が候補の行の埋め込みも残さない"""
+    _add_mixed()
+    _add(W1, "相手B or 相手C?", 41, mixed=("相手B", "相手C"))
+    _assign({"相手A": "alice"})
+    h = _H({"name": "alice"})
+    h._delete_voiceprint()
+    assert h.sent["status"] == "ok", h.sent
+    assert [v.label for v in read_voices(_p(MTG))] == ["相手B", "相手C", "相手B or 相手C?"]

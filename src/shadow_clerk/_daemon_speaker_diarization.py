@@ -301,7 +301,8 @@ class SpeakerDiarizer:
         with self._session_lock:
             label, score = self._best_match(emb, self._session_speakers)
             if label and score >= thr:
-                if two := self._two_people(emb, duration):
+                # 最も似たクラスタが 2 人に入らなければ、見本がまだ少ない別の人の声
+                if (two := self._two_people(emb, duration)) and label in two:
                     logger.info("話者分離: %s と %s の両方に似ている", *two)
                     return Identification(two[0], emb, sample=False, second=two[1])
                 if sample := score >= sample_thr:

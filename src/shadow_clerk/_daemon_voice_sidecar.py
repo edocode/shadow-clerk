@@ -14,7 +14,7 @@ import numpy as np
 
 from shadow_clerk._atomic_file import atomic_write_lines
 from shadow_clerk._transcript_name import TranscriptName
-from shadow_clerk.domain.voiceprint import VoiceEntry
+from shadow_clerk.domain.voiceprint import VoiceEntry, mixed_parts
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -116,11 +116,12 @@ def set_auto(transcript_path: str, label: str, timestamps: set[str]) -> int:
 
 
 def voice_lines_without_label(path: str, label: str) -> list[str] | None:
-    """サイドカー（パス直指定）から label の行を除いた全行。壊れた行は残す。変化が無い・無ければ None"""
+    """サイドカー（パス直指定）から label の行（label が候補の「A or B?」を含む）を除いた全行。壊れた行は残す。変化が無い・無ければ None"""
     lines = _read_raw(path)
     if lines is None:
         return None
-    kept = [ln for ln in lines if (e := VoiceEntry.parse(ln)) is None or e.label != label]
+    kept = [ln for ln in lines if (e := VoiceEntry.parse(ln)) is None
+            or (e.label != label and label not in (mixed_parts(e.label) or ()))]
     return kept if len(kept) != len(lines) else None
 
 

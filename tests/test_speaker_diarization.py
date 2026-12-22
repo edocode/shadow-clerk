@@ -348,3 +348,11 @@ def test_sample_threshold_is_at_least_the_match_threshold(monkeypatch):
                       ({"diarization_threshold": 0.5, "diarization_sample_threshold": 0.65}, 0.65)):
         monkeypatch.setattr(mod, "load_config", lambda cfg=cfg: cfg)
         assert SpeakerDiarizer()._sample_threshold() == want
+
+
+def test_new_person_resembling_two_others_keeps_their_own_label(monkeypatch):
+    """見本がまだ少ない 3 人目の声が、少し似た別の 2 人の「A or B?」にならない"""
+    d = SpeakerDiarizer()
+    c = _at(0.47, 0.47)
+    r = _feed(d, monkeypatch, *[_at(1.0)] * 3, *[_at(0.0)] * 3, c, c, c)
+    assert [(x.label, x.second, x.sample) for x in r[-3:]] == [("相手C", None, True)] * 3
