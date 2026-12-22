@@ -112,3 +112,21 @@ def test_negative_penalty_is_clamped(monkeypatch) -> None:
     monkeypatch.setattr(match_mod, "load_config",
                         lambda: {"voiceprint_margin": -1.0, "voiceprint_non_attendee_penalty": -1.0})
     assert match_cluster([_at(0, 0.57)] * 2, _pools(0), set()).confidence is Confidence.LOW
+
+
+def test_resolve_label_adds_self_to_attendees() -> None:
+    """参加予定者があれば自分も参加者として扱う（会議室で他の人のマイクから届く自分の声）"""
+    from shadow_clerk._daemon_voiceprint_match import resolve_label
+    cluster = [_at(1, 0.62), _at(1, 0.62)]  # high 以上だが high + 参加者外のペナルティ未満
+    assert resolve_label("話者1", cluster, _pools(0, 1), ["alice"], "bob") == "bob"
+    assert resolve_label("話者1", cluster, _pools(0, 1), ["alice"], "") == "bob?"
+
+
+def test_resolve_label_without_attendees_does_not_add_self() -> None:
+    from shadow_clerk._daemon_voiceprint_match import resolve_label
+    assert resolve_label("話者1", [_at(1, 0.62), _at(1, 0.62)], _pools(0, 1), [], "bob") == "bob?"
+
+
+def test_resolve_label_keeps_cluster_label_without_match() -> None:
+    from shadow_clerk._daemon_voiceprint_match import resolve_label
+    assert resolve_label("話者2", [_at(2, 0.9), _at(2, 0.9)], _pools(0, 1), ["alice"], "bob") == "話者2"

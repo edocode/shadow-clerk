@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -91,3 +92,15 @@ def match_cluster(cluster: list[np.ndarray], pools: dict[str, np.ndarray], atten
     if score >= voiceprint_number(cfg, "voiceprint_low") + extra:
         return MatchResult(Confidence.LOW, name, score, margin)
     return MatchResult(Confidence.NONE, None, score, margin)
+
+
+def resolve_label(cluster_label: str, cluster: list[np.ndarray], pools: dict[str, np.ndarray],
+                  attendees: Iterable[str], self_name: str) -> str:
+    """会議内クラスタに書く表示ラベル（名前・「名前?」・会議内ラベルのまま）。
+
+    参加予定者があれば自分も足す——自分は必ず出席していて、会議室では他の人のマイクから自分の声も届く
+    """
+    names = set(attendees)
+    if names and self_name:
+        names.add(self_name)
+    return match_cluster(cluster, pools, names).display_label(cluster_label)
