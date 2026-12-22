@@ -26,11 +26,13 @@ def voices_path(transcript_path: str) -> str | None:
 
 
 def append_voice(transcript_path: str, timestamp: str, label: str, embedding: np.ndarray,
-                 duration: float | None = None, cluster: str | None = None, auto: bool = False) -> None:
+                 duration: float | None = None, cluster: str | None = None, auto: bool = False,
+                 sample: bool = True, mixed: tuple[str, str] | None = None) -> None:
     path = voices_path(transcript_path)
     if path is None:
         return
-    line = VoiceEntry(timestamp, label, embedding, duration, cluster=cluster, auto=auto).to_json_line()
+    line = VoiceEntry(timestamp, label, embedding, duration, cluster=cluster, auto=auto,
+                      sample=sample, mixed=mixed).to_json_line()
     try:
         with open(path, "ab+") as f:
             # 書きかけで落ちた行（改行なし）に続けて書くと、新しい行まで壊れて読めなくなる
