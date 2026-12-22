@@ -12,7 +12,7 @@ from shadow_clerk._daemon_speaker_names import SpeakerNameBook, SpeakerNameBookE
 from shadow_clerk.domain.speaker import Speaker
 from shadow_clerk.domain.speaker_group import SpeakerEntry
 from shadow_clerk.domain.transcript_line import TranscriptLine
-from shadow_clerk.domain.voiceprint import tentative_name
+from shadow_clerk.domain.voiceprint import mixed_parts, tentative_name
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -41,7 +41,8 @@ def build_roster(lines: list[str], entries: dict[str, SpeakerEntry], self_group:
             continue
         if tl.speaker == Speaker.SELF:
             out.setdefault(Speaker.SELF.value, RosterEntry(Speaker.SELF.value, self_group, True, True))
-        elif tl.speaker == Speaker.OTHER and tl.speaker_label and tl.speaker_label not in _UNLABELED:
+        elif tl.speaker == Speaker.OTHER and tl.speaker_label and tl.speaker_label not in _UNLABELED \
+                and not mixed_parts(tl.speaker_label):
             if tentative_name(tl.speaker_label) is not None:
                 out.setdefault(tl.speaker_label, RosterEntry(tl.speaker_label, "", False, False, tentative=True))
                 continue
