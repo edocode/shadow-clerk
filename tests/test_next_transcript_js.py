@@ -116,6 +116,7 @@ for(let k=0;k<6;k++)await tick();
 const memo=DATA.daily.map(nxParseLine);
 out.chunks=nxFindChunks(memo,10).map(c=>memo[c.from].ts.slice(11,16)+'-'+memo[c.to].ts.slice(11,16));
 out.cur=nxState.cur;
+out.loose=['alice or 相手B?','相手?','alice?','相手A','a or b'].map(nxLooseLbl);
 out.nLines=nxLines.length;
 const html=els.nxTranscript.innerHTML;
 out.chunkHeads=(html.match(/class="chunk"/g)||[]).length;
@@ -361,6 +362,7 @@ def main() -> None:
     check("⋯ の削除をキャンセルすると元の選択に戻る", out["delOne"] == [3] and out["restored"] == [0, 1],
           repr((out["delOne"], out["restored"])))
     check("開いた行メニューの余白クリックで選択は変わらない", out["menuGapClick"] == [0, 1], repr(out["menuGapClick"]))
+    check("「A or B?」は行単位で付け替える", out["loose"] == [True, True, False, False, False], repr(out["loose"]))
     sys.exit(0 if all(results) else 1)
 
 

@@ -233,8 +233,8 @@ function _rlParse(l){
   const m=(l.dataset.raw||'').match(/^\[([^\]]+)\]\s\[([^\]]+)\]/);
   return m&&m[2]!=='Claude'?{ts:m[1],label:m[2]}:null;
 }
-// 相手? と 相手 と 自分 はラベル単位では名前を付けられないので、「この話者の行を全部」でも行単位で送る
-const _rlLoose=l=>l==='相手?'||l==='相手'||l==='自分';
+// 相手? と 相手 と 自分 と「A or B?」はラベル単位では名前を付けられないので、「この話者の行を全部」でも行単位で送る
+const _rlLoose=l=>l==='相手?'||l==='相手'||l==='自分'||/^.+ or .+\?$/.test(l);
 function _rlLabels(){return [...new Set(_rlItems.map(i=>i.label).filter(l=>!_rlLoose(l)))];}
 function _rlScope(){
   return document.getElementById('rlScopeRange').checked?'range':document.getElementById('rlScopeLabel').checked?'label':'lines';

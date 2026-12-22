@@ -642,9 +642,9 @@ AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.re
 | `transcript-YYYYMMDDHHMM.txt` | 会議セッション用 transcript |
 | `transcript-YYYYMMDDHHMM@<会議名>.txt` | 会議名付き transcript（Google Calendar 連携、rename 時） |
 | `transcript-*-<lang>.txt` | 翻訳結果ファイル（会議名含む対応: `transcript-YYYYMMDDHHMM@<会議名>-<lang>.txt`） |
-| `transcript-*.voices.jsonl` | 話者分離の埋め込み（1 行 `{ts, label, emb, dur?, noenroll?, cluster?, auto?}`。`speaker_enrollment: true` のとき transcript ごとに保存。名前付けで使う。`dur` は発話秒数（ない既存行は長さ不明として扱う）、`noenroll: true` は「声紋の中身」で消した行で、以後声紋に足さない。`label` は transcript に出した表示ラベル、`cluster` は会議内クラスタのラベル、`auto: true` は会議中の識別で付いた未確認の名前） |
+| `transcript-*.voices.jsonl` | 話者分離の埋め込み（1 行 `{ts, label, emb, dur?, noenroll?, cluster?, auto?, sample?, mixed?}`。`speaker_enrollment: true` のとき transcript ごとに保存。名前付けで使う。`dur` は発話秒数（ない既存行は長さ不明として扱う）、`noenroll: true` は「声紋の中身」で消した行で、以後声紋に足さない。`label` は transcript に出した表示ラベル、`cluster` は会議内クラスタのラベル、`auto: true` は会議中の識別で付いた未確認の名前、`sample: false` は見本にしない行（弱い一致・2 人に似た行）で声紋に足さない、`mixed` は 2 人に似た行の会議内ラベル 2 つ） |
 | `transcript-*.provisional.json` | 会議中の話者の仮登録（`{labels: {ラベル: assign の mapping の値}, lines: [{ts, label, name, group?, person?}]}`）。録音中の会議への `assign` / `assign-lines` はここに預けるだけで transcript・声紋を触らない。`end_meeting` の直後（どの経路でも）に、議事録より先に `apply_provisional` が同じ処理で本登録する（行 → ラベルの順、翻訳中なら最大 120 秒待つ）。本登録できた分は消し、残りはファイルに残す。会議のリネーム・削除に追随する |
-| `transcript-*.naming.jsonl` | 名前付けの履歴（ラベル 1 件ごとに `{id, at, label, name, person, lines, added, removed, undone, auto_cleared}`。取り消しに使う。声のデータは含まない。会議のリネーム・削除・切り出しに追随する） |
+| `transcript-*.naming.jsonl` | 名前付けの履歴（ラベル 1 件ごとに `{id, at, label, name, person, lines, added, removed, undone, auto_cleared, mixed}`。取り消しに使う。声のデータは含まない。会議のリネーム・削除・切り出しに追随する） |
 | `speaker_names.json` | 名前帳 v2（名前・グループ・個人区分・グループの色。声紋は含まない。どの会議でも候補に出す。人の削除で消える） |
 | `voiceprints.json` | 人ごとの声紋（名前付け後に追加。1人あたり `voiceprint_max_samples`、既定 200 件）。サンプルごとの `status`: なし＝通常、`outlier`＝自動で照合から除外中、`kept`＝人が「戻す」した（以後自動で除外しない）。`status` のない既存サンプルは通常として読む。`origin`: なし＝届いた声（名前付け）、`import`＝他の人の書き出しから取り込んだ、`enroll`＝「自分の声を登録」（`POST /api/voiceprints/enroll-self`）から `SELF_ENROLL_SEC` の間に取ったマイクの声（照合なし・間隔なし）、`mic`＝ふだんのマイクの声（`SELF_VOICEPRINT_INTERVAL_SEC` ごと。`mic` 以外の自分のサンプル＝基準が `SELF_BASELINE_MIN` 件以上あり、`is_own_voice` で基準に `voiceprint_high` 以上かつ他の人より `voiceprint_margin` 以上近いときだけ）。`enroll`・`mic` はそれぞれ `SELF_VOICEPRINT_MAX` 件まで、他の由来のサンプルを押し出さない。照合では `self_name` を出席者として扱う |
 | `wespeaker_cache/` | 話者分離の wespeaker ResNet34 ONNX モデル（初回利用時にダウンロード） |
@@ -669,7 +669,26 @@ AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.re
 
 ### 話者分離と名前付け
 
-`speaker_diarization: true` のとき、相手側（monitor）の発話に `SpeakerDiarizer` が `[相手A]`、`[相手B]`… を付ける（`diarization_threshold` 既定 0.70、`diarization_min_sec` 既定 1.0 秒未満は `[相手?]`）。1つの transcript 内で同じラベルが別人を指さないよう、出力先が変わると会議内クラスタを捨て、そのファイルの最大番号の続きから振る。
+`speaker_diarization: true` のとき、相手側（monitor）の発話に `SpeakerDiarizer` が `[相手A]`、`[相手B]`… を付ける（`diarization_min_sec` 既定 1.0 秒未満は `[相手?]`）。1つの transcript 内で同じラベルが別人を指さないよう、出力先が変わると会議内クラスタを捨て、そのファイルの最大番号の続きから振る。
+
+`SpeakerDiarizer.identify_speaker()` は、会議内クラスタの見本（1 人最大 20 件）との最大の類似度で判定し、`Identification` を返す。
+
+| 類似度 | ラベル | 見本にするか |
+|---|---|---|
+| `diarization_sample_threshold`（既定 0.60。`diarization_threshold` より低ければそちらの値）以上 | そのクラスタ | する |
+| `diarization_threshold`（既定 0.50）以上 | そのクラスタ | しない |
+| それ未満 | 新しいクラスタ | する |
+
+弱い一致を見本にすると、2 人の声が混ざった発話が橋渡しになり、2 人が同じラベルにまとまる。
+
+既存のクラスタに一致した発話が次をすべて満たせば「2 人に似た行」とし、`[相手A or 相手B?]`（似ている順。声紋の照合で名前が分かれば `[alice or 相手B?]`）と書く。どちらの見本にもしない。定数は `_daemon_constants.py` の `MIXED_*`。
+
+- 4 秒以上で、両方のクラスタに見本が 3 件以上ある
+- 2 番目のクラスタの重心との類似度が 0.45 以上、1 番目との差が 0.30 未満
+- 2 つの重心どうしの類似度が 0.50 未満（1 人が 2 つのラベルに割れたものを除く）
+- 声紋の照合で、2 つのクラスタが同じ人の名前にならない
+
+`A or B?` は話者の一覧・議事録の話者一覧に出さず、行単位で付け替える。`PersonName` は ` or ` を含む名前を受け付けない。
 
 `speaker_enrollment: true` なら埋め込みを `transcript-*.voices.jsonl` に保存し、会議後にダッシュボードの 👥 から名前を付ける。声紋は生体情報なのでデータディレクトリの外に出さず、LLM にも渡さない。音声は保存しない。録音中のファイルへの名前付けは拒否する（書き換えるとライブ監視のバイトオフセットが狂う。日次ファイルは日付が変わってから、または ⏱ で会議として切り出してから）。翻訳が実行中（one-shot・継続ループ）のファイルは拒否する。サイドカーへの追記は transcript_lock の中で行い、名前付け・声紋削除の書き換えと直列化する。
 
@@ -714,7 +733,7 @@ flowchart LR
 
 #### 名前付けの履歴と取り消し
 
-`POST /api/speakers/assign` が名前を変えたラベルごとに 1 件、`transcript-*.naming.jsonl` に記録する。`lines` は書き換えた行の時刻、`added` は足したサンプルの `recorded_at`、`removed` は名前付け済みだった人から外したサンプルの `recorded_at`（どちらも実際にストアが足した・外したものだけ）、`auto_cleared` はその名前付けで `auto` を外したサイドカー行の時刻（無い古い行は空とみなす）。「話者を変更」（`assign-lines`）は記録しない。履歴を残せなかったときも名前付けは成功として返し、`message` にその旨を足す。
+`POST /api/speakers/assign` が名前を変えたラベルごとに 1 件、`transcript-*.naming.jsonl` に記録する。`lines` は書き換えた行の時刻、`added` は足したサンプルの `recorded_at`、`removed` は名前付け済みだった人から外したサンプルの `recorded_at`（どちらも実際にストアが足した・外したものだけ）、`auto_cleared` はその名前付けで `auto` を外したサイドカー行の時刻（無い古い行は空とみなす）。`mixed` は `A or B?` の候補だけを新しい名前に替えた行の時刻で、取り消しではその候補だけを戻す（無い古い行は空とみなす）。「話者を変更」（`assign-lines`）は記録しない。履歴を残せなかったときも名前付けは成功として返し、`message` にその旨を足す。
 
 | エンドポイント | 役割 |
 |---|---|
@@ -756,7 +775,7 @@ flowchart LR
 - `GET /api/speakers` の各ラベルに `tentative`（`名前?` 形式。`相手?` は除く）、`suggested`（`名前?` なら `名前`、それ以外は `""`）、`auto`（サイドカーの `auto` 行数）を付ける。`名前?` は名前の候補（`suggestions`）に出さない。`名前?` の行のグループ・個人区分は `名前` の台帳の値を返す
 - ダッシュボードは `tentative` の行を「未確定」と表示し、名前欄の placeholder（値ではない）に `suggested` を出し、未チェックの「{name} として確定」（`dash.speakers_tentative_accept`）を付ける。mapping に入れるのはチェックしたとき（`alice?` → `alice`）か名前を入力したときだけで、ほかの行の保存やグループ・個人区分の変更だけでは送らない。保存は通常の名前付けで、付け替えたサイドカー行の `auto` を外す（付け替えは常に `auto` を外す）
 - `auto > 0` の名前付け済みの行（`tentative` を除く）に「自動識別 N 件を確認して声紋に足す」を出す（`speaker_enrollment` が有効なときだけ）。チェックすると mapping の値に `confirm: true` を付ける
-- `POST /api/speakers/assign` は、名前が変わらないラベルの `auto` 行を `confirm` のときだけ声紋に足す（グループ・個人区分だけの変更では足さない）。足す条件は通常の名前付けと同じ（`voiceprint_min_sec` 以上、`noenroll` でない、個人、transcript に行が残っている）。足せなかった行も含めて、そのラベルの `auto` を外す（外せなくても声紋と履歴は残し、`message` に `dash.speakers_auto_not_cleared` を足す）。履歴には `label == name`・`lines` 空・`added`＝実際に足した声紋・`auto_cleared`＝`auto` だった行で 1 件残す（足したものがなくても残す）。取り消すと足した声紋が外れ、`auto_cleared` の行のうち今も `label` のままのものに `auto` を戻す（戻さないと、後のグループ・個人区分の変更で未確認の行が声紋に足される）。`auto` 行のないラベル・`名前?` のラベルへの `confirm` は無視する
+- `POST /api/speakers/assign` は、名前が変わらないラベルの `auto` 行を `confirm` のときだけ声紋に足す（グループ・個人区分だけの変更では足さない）。足す条件は通常の名前付けと同じ（`voiceprint_min_sec` 以上、`noenroll` でない、`sample: false` でない、個人、transcript に行が残っている）。足せなかった行も含めて、そのラベルの `auto` を外す（外せなくても声紋と履歴は残し、`message` に `dash.speakers_auto_not_cleared` を足す）。履歴には `label == name`・`lines` 空・`added`＝実際に足した声紋・`auto_cleared`＝`auto` だった行で 1 件残す（足したものがなくても残す）。取り消すと足した声紋が外れ、`auto_cleared` の行のうち今も `label` のままのものに `auto` を戻す（戻さないと、後のグループ・個人区分の変更で未確認の行が声紋に足される）。`auto` 行のないラベル・`名前?` のラベルへの `confirm` は無視する
 - 名前を変えるラベルは従来どおり、`auto` 行も含めて新しい名前へ付け替え・登録する。履歴の `auto_cleared` にその `auto` 行を残し、取り消しで元のラベルに戻った行に `auto` を戻す
 - `PersonName` は末尾が `?`（`TENTATIVE_MARK`）の名前を受け付けない。`bob?` と名付けた人が未確定の `bob` と読まれないように
 - 文字起こしの色は `名前?` を `名前` のグループで引く（`spColor`）。`?` を外すのは、残りが名前として使えるとき（`相手…`・`自分`・`Claude` でない）だけ（サーバーの `tentative_name` と同じ）

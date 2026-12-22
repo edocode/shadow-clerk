@@ -386,8 +386,8 @@ async function nxOpenRelabel(){
     :d.active?I18N['dash.speakers_active']:d.translating?I18N['dash.speakers_translating']:'';
   nxEl('nxSpkOk').disabled=!n||!nxRl.prov&&!!(d.active||d.translating);
 }
-/* 相手? と 相手 と 自分 は話者名では付けられないので、「この話者の行を全部」でも行単位で送る（現行 _rlLoose と同じ） */
-const nxLooseLbl=l=>l==='相手?'||l==='相手'||l==='自分';
+/* 相手? と 相手 と 自分 と「A or B?」は話者名では付けられないので、「この話者の行を全部」でも行単位で送る（現行 _rlLoose と同じ） */
+const nxLooseLbl=l=>l==='相手?'||l==='相手'||l==='自分'||/^.+ or .+\?$/.test(l);
 function nxRlLabels(items){return [...new Set(items.map(i=>i.label).filter(l=>!nxLooseLbl(l)))];}
 /* 範囲は現行 updateRlTarget・サーバーの range_targets と同じ: 自分の行は、端のどちらかが自分の行のときだけ */
 function nxRlTarget(){
