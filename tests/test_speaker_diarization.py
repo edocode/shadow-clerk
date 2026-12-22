@@ -356,3 +356,15 @@ def test_new_person_resembling_two_others_keeps_their_own_label(monkeypatch):
     c = _at(0.47, 0.47)
     r = _feed(d, monkeypatch, *[_at(1.0)] * 3, *[_at(0.0)] * 3, c, c, c)
     assert [(x.label, x.second, x.sample) for x in r[-3:]] == [("相手C", None, True)] * 3
+
+
+def test_mixed_utterance_stays_mixed_when_one_person_is_split(monkeypatch):
+    """1 人が A・C に割れ、最も似た見本が C でも、別人 B との混合は C の見本にしない"""
+    def unit(*x: float) -> np.ndarray:
+        return np.array(x, dtype=np.float32) / np.linalg.norm(x)
+    d = SpeakerDiarizer()
+    d._session_speakers = {"相手A": [unit(1, 0, 0, 0)] * 3, "相手B": [unit(0, 1, 0, 0)] * 3,
+                           "相手C": [unit(.9, .35, .3, 0), unit(.5, 0, -.6, .6), unit(.5, 0, -.6, -.6)]}
+    r = _feed(d, monkeypatch, unit(.8, .55, .2, 0))[0]
+    assert (r.label, r.second, r.sample) == ("相手A", "相手B", False)
+    assert len(d.cluster_embeddings("相手C")) == 3

@@ -418,11 +418,11 @@ check("対象: この話者の行を全部は assign にラベルごとの mappi
 check("対象: 3 行以上なら「選んだ行だけ」とこの話者の行を全部。相手? の行は件数に 1 行ずつ足す",
       out["sc3"] == ["MANY", True, False, True, "LINES 3"] and out["sc3Label"] == "LABEL 相手A / 相手B 5",
       repr((out["sc3"], out["sc3Label"])))
-check("対象: 相手? の選択行は assign のあと assign-lines で行単位に送り、両方のメッセージを出す", out["looseOk"] == [[
-      {"url": "/api/speakers/assign", "body": {"file": "transcript-202610091000.txt",
-                                                "mapping": {"相手A": {"name": "bob"}, "相手B": {"name": "bob"}}}},
+check("対象: 相手? の選択行は assign-lines で行単位に先に送り、続けて assign を送り、両方のメッセージを出す", out["looseOk"] == [[
       {"url": "/api/speakers/assign-lines", "body": {"file": "transcript-202610091000.txt", "name": "bob",
-                                                      "lines": [{"ts": "2026-10-09 10:00:04", "label": "相手?"}]}}],
+                                                      "lines": [{"ts": "2026-10-09 10:00:04", "label": "相手?"}]}},
+      {"url": "/api/speakers/assign", "body": {"file": "transcript-202610091000.txt",
+                                                "mapping": {"相手A": {"name": "bob"}, "相手B": {"name": "bob"}}}}],
       ["2 行に名前を付けました 2 行に名前を付けました", "STARTED"]], repr(out["looseOk"]))
 check("対象: 2 回目が失敗したら 1 回目の結果をトーストし、失敗を alert する",
       out["looseNg"] == [2, ["FIRST"], ["NG"], False], repr(out["looseNg"]))

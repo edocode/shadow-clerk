@@ -219,6 +219,12 @@ out.rangePost=posts[0];
 nxSel=new Set([1]);
 await nxOpenRelabel();
 out.oneLine=[els.nxSpkScopeRangeOpt.hidden,els.nxSpkScopeLinesText.textContent];
+// 「この話者の行を全部」: 混合行はラベルの名前付けで表記が変わるので、行単位を先に送る
+nxRl={file:nxTxFile,items:[{ts:'t1',label:'相手A'},{ts:'t2',label:'相手A or 相手B?'}],prov:false};
+els.nxSpkScopeRange.checked=false;els.nxSpkScopeLabel.checked=true;els.nxSpkName.value='bob';posts.length=0;
+await nxSaveRelabel();
+out.labelOrder=posts.slice(0,2).map(p=>[p[0],p[1].lines||Object.keys(p[1].mapping)]);
+els.nxSpkScopeLabel.checked=false;
 // 翻訳の作り直し（確認モーダル → translate_regenerate <dt@name>）
 posts.length=0;
 els.nxMain.handlers.click({target:{closest:s=>s.includes('data-act')?{dataset:{act:'tr-regen'}}:null}});
@@ -338,6 +344,9 @@ def main() -> None:
           repr((out["rangeTarget"], out["rangePost"])))
     check("グループの候補（grpSuggest）を /api/speakers の groups で埋める",
           out["grpSuggest"] == '<option value="acme"><option value="beta">', repr(out["grpSuggest"]))
+    check("この話者の行を全部: 混合行の行単位の要求を先に送る", out["labelOrder"] == [
+        ["/api/speakers/assign-lines", [{"ts": "t2", "label": "相手A or 相手B?"}]],
+        ["/api/speakers/assign", ["相手A"]]], repr(out["labelOrder"]))
     check("保存したら現行 saveRelabel と同じく loadSpeakerGroups で読み直す", out["groupReload"] == 1, repr(out["groupReload"]))
     check("1 行だけなら範囲は出さない", out["oneLine"] == [True, ja["dash.relabel_scope_one"]], repr(out["oneLine"]))
     check("翻訳の 🔄 作り直す は確認モーダルから translate_regenerate <日付@会議名>",

@@ -289,11 +289,13 @@ async function saveRelabel(){
   if(scope==='label'){
     const mapping={},loose=_rlItems.filter(i=>_rlLoose(i.label));
     for(const l of _rlLabels())mapping[l]=name?{...e}:'';  // 仮登録の取り消しは ""
-    d=await _postJSON('/api/speakers/assign',{file:f,mapping});
-    if(!d)return;
+    // assign は「A or B?」の候補も書き換え、選んだ行のラベルが変わるので、行単位を先に送る
+    const d1=loose.length?await _postJSON('/api/speakers/assign-lines',{file:f,lines:loose,...e}):null;
+    if(loose.length&&!d1)return;
     // 2 回目が失敗したら _postJSON が alert し、1 回目の結果はそのままトーストする
-    const d2=loose.length?await _postJSON('/api/speakers/assign-lines',{file:f,lines:loose,...e}):null;
-    if(d2)d={...d2,message:d.message+' '+d2.message,has_summary:d.has_summary||d2.has_summary};
+    d=await _postJSON('/api/speakers/assign',{file:f,mapping});
+    if(d&&d1)d={...d,message:d1.message+' '+d.message,has_summary:d1.has_summary||d.has_summary};
+    if(!(d=d||d1))return;
   }else{
     d=await _postJSON('/api/speakers/assign-lines',{file:f,lines:_rlItems,...e,...(scope==='range'?{scope}:{})});
     if(!d)return;

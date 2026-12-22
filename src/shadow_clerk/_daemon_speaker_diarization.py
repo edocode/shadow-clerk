@@ -236,8 +236,11 @@ class SpeakerDiarizer:
         return max(self._threshold(),
                    float(load_config().get("diarization_sample_threshold", _SAMPLE_THRESHOLD_DEFAULT)))
 
-    def _two_people(self, emb: np.ndarray, duration: float) -> tuple[str, str] | None:
-        """別々の 2 人に似た発話なら、似ている順の会議内ラベル。session_lock の中で呼ぶ"""
+    def _two_people(self, emb: np.ndarray, duration: float, best: str) -> tuple[str, str] | None:
+        """別々の 2 人に似た発話なら、似ている順の会議内ラベル。session_lock の中で呼ぶ。
+
+        最も似たクラスタ best が 2 人のどちらでもなければ、見本がまだ少ない別の人の声なので None
+        """
         if duration < MIXED_MIN_SEC:
             return None
         centroids = {label: np.mean(pool, axis=0) for label, pool in self._session_speakers.items()
@@ -248,7 +251,11 @@ class SpeakerDiarizer:
             if score < MIXED_SECOND_MIN or top_score - score >= MIXED_MAX_GAP:
                 break
             if _cosine_similarity(centroids[top], centroids[label]) < MIXED_SAME_PERSON:
-                return top, label
+                own = np.mean(self._session_speakers[best], axis=0)
+                # 2 人のどちらかが割れてできたクラスタなら、その人とみなす
+                same = best in (top, label) or any(
+                    _cosine_similarity(own, centroids[x]) >= MIXED_SAME_PERSON for x in (top, label))
+                return (top, label) if same else None
         return None
 
     def _best_match(self, emb: np.ndarray,
@@ -301,8 +308,7 @@ class SpeakerDiarizer:
         with self._session_lock:
             label, score = self._best_match(emb, self._session_speakers)
             if label and score >= thr:
-                # 最も似たクラスタが 2 人に入らなければ、見本がまだ少ない別の人の声
-                if (two := self._two_people(emb, duration)) and label in two:
+                if two := self._two_people(emb, duration, label):
                     logger.info("話者分離: %s と %s の両方に似ている", *two)
                     return Identification(two[0], emb, sample=False, second=two[1])
                 if sample := score >= sample_thr:

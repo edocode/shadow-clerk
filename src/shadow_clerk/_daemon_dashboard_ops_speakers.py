@@ -202,7 +202,7 @@ class _DashboardHandlerSpeakerOps:
             if active and (tn := TranscriptName.parse(os.path.basename(t_path))) and tn.is_meeting_file else None,
             "enrollment": bool(load_config().get("speaker_enrollment", False)),
             "history": [{"id": r.id, "at": r.at, "label": r.label, "name": r.name, "person": r.person,
-                         "lines": len(r.lines), "added": len(r.added), "undone": r.undone}
+                         "lines": len(r.lines) + len(r.mixed), "added": len(r.added), "undone": r.undone}
                         for r in reversed(history)],
             **({"history_error": True} if history_error else {}),
         })

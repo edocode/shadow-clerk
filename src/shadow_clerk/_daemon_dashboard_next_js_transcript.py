@@ -413,11 +413,13 @@ async function nxSaveRelabel(){
   try{
     if(nxEl('nxSpkScopeLabel').checked){
       const mapping={};for(const l of nxRlLabels(items))mapping[l]=name?{...e}:'';  // 仮登録の取り消しは ""
-      d=await nxApi('/api/speakers/assign',{file,mapping});
+      // assign は「A or B?」の候補も書き換え、選んだ行のラベルが変わるので、行単位を先に送る
       const loose=items.filter(i=>nxLooseLbl(i.label));
-      if(d.status==='ok'&&loose.length){
-        const d2=await nxApi('/api/speakers/assign-lines',{file,lines:loose,...e});
-        d={...d2,message:[d.message,d2.message].filter(Boolean).join(' '),has_summary:d.has_summary||d2.has_summary};
+      if(loose.length)d=await nxApi('/api/speakers/assign-lines',{file,lines:loose,...e});
+      if(!d||d.status==='ok'){
+        const d1=d||{};
+        d=await nxApi('/api/speakers/assign',{file,mapping});
+        d={...d,message:[d1.message,d.message].filter(Boolean).join(' '),has_summary:d1.has_summary||d.has_summary};
       }
     }else d=await nxApi('/api/speakers/assign-lines',{file,lines:items,...e,...(nxEl('nxSpkScopeRange').checked?{scope:'range'}:{})});
   }catch(err){d=null;}

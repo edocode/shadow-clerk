@@ -140,3 +140,30 @@ def test_deleting_a_person_removes_mixed_rows_of_that_person() -> None:
     h._delete_voiceprint()
     assert h.sent["status"] == "ok", h.sent
     assert [v.label for v in read_voices(_p(MTG))] == ["相手B", "相手C", "相手B or 相手C?"]
+
+
+def test_deleting_a_person_removes_their_tentative_rows() -> None:
+    """人を消したら、確認していない「alice?」の行の埋め込みも残さない"""
+    _add(W1, "alice?", 41, sample=True, auto=True)
+    _add(M1, "bob?", 42, sample=True, auto=True)
+    _assign({"相手A": "alice"})
+    h = _H({"name": "alice"})
+    h._delete_voiceprint()
+    assert h.sent["status"] == "ok", h.sent
+    assert [v.label for v in read_voices(_p(MTG))] == ["相手B", "相手C", "bob?"]
+
+
+def test_history_counts_mixed_lines_like_the_save_message() -> None:
+    _add_mixed()
+    renamed = _assign({"相手A": "alice"})["renamed"]
+    h = _H(path=f"/api/speakers?file={MTG}")
+    h._serve_speakers()
+    assert [r["lines"] for r in h.sent["history"]] == [renamed] == [2]
+
+
+def test_lines_first_then_label_renames_both() -> None:
+    """画面の「この話者の行を全部」の順: 混合行を行単位で先に替えてから、ラベルに名前を付ける"""
+    _add_mixed()
+    _assign_line(M1, "相手A or 相手B?", "alice")
+    _assign({"相手A": "alice"})
+    assert _label(M1) == _label(A1) == _label(M1, TR) == "alice"
