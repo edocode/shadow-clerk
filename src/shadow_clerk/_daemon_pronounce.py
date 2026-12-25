@@ -123,11 +123,14 @@ def align(expected: Sequence[str], actual: Sequence[str],
 
 
 def compare(words: Sequence[str], per_word: Sequence[Sequence[str]], actual: Sequence[str],
-            focus: Sequence[FocusPhoneme], sub_cost: SubCost = _sub_cost) -> tuple[WordComparison, ...]:
+            focus: Sequence[FocusPhoneme], sub_cost: SubCost = _sub_cost,
+            linked: Sequence[str] | None = None) -> tuple[WordComparison, ...]:
     """語ごとの期待列と発話全体の実測列を突き合わせ、語ごとの対応に切り分ける。
 
     アライメントは連結した期待列に対して1回だけ掛け、期待側の index で語に帰属させる。
     ins は直前に消費した期待音素の語に付く。同名の語が複数あっても境界の位置で引くので混ざらない
+
+    linked は、続けて言ったときの期待列（かなの長音。per_word を連結したものと同じ長さ）。これと突き合わせ、元の表記で返す
     """
     expected = [p for seq in per_word for p in seq]
     # bounds[i] = i 語目の期待列が始まる位置。語の長さが 0 でも破綻しないよう右端で引く
@@ -147,8 +150,10 @@ def compare(words: Sequence[str], per_word: Sequence[Sequence[str]], actual: Seq
     ops_of: list[list[PhonemeOp]] = [[] for _ in words]
     actual_of: list[list[str]] = [[] for _ in words]
     consumed = 0
-    for kind, exp_sym, act_sym in align(expected, actual, sub_cost):
+    for kind, exp_sym, act_sym in align(linked or expected, actual, sub_cost):
         index = word_at(consumed - 1 if kind is OpKind.INS else consumed)
+        if kind is not OpKind.INS and exp_sym != expected[consumed]:
+            exp_sym, act_sym = expected[consumed], expected[consumed] if kind is OpKind.SAME else act_sym
         ops_of[index].append(
             PhonemeOp(kind, exp_sym, act_sym, kind is not OpKind.INS and consumed in focused))
         if act_sym:
@@ -332,12 +337,12 @@ class PronounceDriver:
         """最初の POST でモデルの取得を始める。初回は 1.2GB のダウンロードがある（設計書 §9）。
         読み込みが終わるまで state は loading。API スレッドは塞がない"""
         with self._lock:
-            if (self._recogniser is not None and self._recogniser_lang is language
-                    and self._recogniser.loaded):
-                return
             if self._loading:
                 return
             self._load_error = ""       # 次の POST で再試行できるようにする
+            if (self._recogniser is not None and self._recogniser_lang is language
+                    and self._recogniser.loaded):
+                return
             self._fail_streak = 0
             self._loading = True
         threading.Thread(target=self._load, args=(language,), name="pronounce-load", daemon=True).start()
@@ -553,9 +558,9 @@ class PronounceDriver:
             # 解析が通ったのだから使える。_load_error を残すと、モデルが載ったままなので
             # _start_loading() は早期 return し、state は unavailable に貼り付いたままになる
             self._fail_streak, self._load_error = 0, ""
-        attempt = Attempt(_format_time(self._clock()), segment_at, asr_text,
-                          compare(words, per_word, actual, focus,
-                                  kana.sub_cost if language is Language.JA else _sub_cost), trimmed)
+        compared = (compare(words, per_word, actual, focus, kana.sub_cost, kana.linked_morae(per_word))
+                    if language is Language.JA else compare(words, per_word, actual, focus))
+        attempt = Attempt(_format_time(self._clock()), segment_at, asr_text, compared, trimmed)
         logger.info("pronounce: 解析 %.2f秒 (音声 %.1f秒)", time.monotonic() - started, len(pcm) / SAMPLE_RATE)
         with self._lock:
             if arm_id != self._arm_id:

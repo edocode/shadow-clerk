@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_console import get_console
-from shadow_clerk._daemon_console_handoff import handoff_summary, summary_request
+from shadow_clerk._daemon_console_handoff import HANDOFF_TIMEOUT_SEC, handoff_summary, summary_request, summary_written
 from shadow_clerk._transcript_layout import TranscriptLayout
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.ai_assistant import AiAssistantConfig
@@ -38,8 +39,10 @@ class _PendingSummary:
     requested_at: float
 
     def done(self) -> bool:
-        return os.path.isfile(self.out) and os.path.getmtime(self.out) >= self.requested_at
+        return summary_written(self.out, self.requested_at)
 
+
+_PENDING_RECHECK_SEC = 60.0  # 書いている途中かもしれない端末を見直す間隔
 
 # transcript の basename -> 起動時の記録。メモリ上のみ
 served: dict[str, ServedConsole] = {}
@@ -67,6 +70,36 @@ def _hand_over_pending(name: str) -> None:
     handoff_summary(p.transcript_path, rec, _publish_to(name), p.on_fail, p.notify)
 
 
+def _give_up_pending(name: str, p: _PendingSummary, seen_seq: int | None = None) -> None:
+    """PTY に頼んだ議事録が時間内に出来なかった（依頼が届かない・端末を閉じた・途中で止まった）。引き継ぎ済みなら何もしない。
+
+    その回の端末がまだ動いていれば --resume しない（同じ会話を 2 つの Claude が進め、同じ議事録を書く）。
+    画面が変わり続けている間は待ち、止まったままなら LLM で作る
+    """
+    if _pending.get(name) is not p:
+        return
+    if p.done() or not os.path.exists(p.transcript_path):  # 後者は待つ間に削除・リネームされた
+        del _pending[name]
+        return
+    console = get_console()
+    if not (console.is_running() and console.transcript == name):
+        _hand_over_pending(name)
+        return
+    seq = console.screen_seq
+    if seq != seen_seq and time.time() < p.requested_at + 4 * HANDOFF_TIMEOUT_SEC:
+        _watch_pending(name, p, _PENDING_RECHECK_SEC, seq)
+        return
+    del _pending[name]
+    logger.info("AI コンソールが議事録を書かないので LLM で作ります: %s", p.out)
+    p.on_fail()
+
+
+def _watch_pending(name: str, p: _PendingSummary, delay: float, seen_seq: int | None = None) -> None:
+    timer = threading.Timer(delay, _give_up_pending, (name, p, seen_seq))
+    timer.daemon = True
+    timer.start()
+
+
 def request_summary_from_console(transcript_path: str, on_fail: Callable[[], None],
                                  notify: Callable[[str], None]) -> bool:
     """議事録の作成を、その回を見ていた AI アシスタントに頼む。
@@ -89,7 +122,8 @@ def request_summary_from_console(transcript_path: str, on_fail: Callable[[], Non
     if console.is_running() and console.transcript == name:
         prompt, out = request
         logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
-        _pending[name] = _PendingSummary(transcript_path, out, on_fail, notify, time.time())
+        _pending[name] = p = _PendingSummary(transcript_path, out, on_fail, notify, time.time())
+        _watch_pending(name, p, HANDOFF_TIMEOUT_SEC)
         console.send_after_ready(prompt + "\r")
         return True
     if (rec := served.get(name)) is None:

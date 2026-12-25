@@ -134,10 +134,12 @@ out.curAfter=nxState.cur;
 posts.length=0;
 nxEl('nxRmModal').querySelectorAll=()=>radios;
 nxEl('nxRmModal').querySelector=()=>radios.find(r=>r.checked)||null;
+nxState.cur='transcript-202610301535.txt';nxOpenRecordName();
+nxState.cur='transcript-20261030.txt';  // 開いたあとで別のファイルへ移っても、開いたときの記録の名前を変える
 nxEl('nxRmSel').value='acme_sync';nxEl('nxRmName').value='';
+radios[0].checked=false;radios[1].checked=true;
 nxEl('nxRmSel').handlers.change();
 out.radioAfterSelect=radios.find(r=>r.checked).value;
-nxState.cur='transcript-202610301535.txt';
 nxApplyRecordName();await tick();await tick();
 out.applyPost=posts.map(p=>JSON.stringify(p));
 radios[0].checked=false;radios[1].checked=true;

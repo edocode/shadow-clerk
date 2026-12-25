@@ -54,7 +54,9 @@ _BODY = r"""
 const out={};
 nxInit();
 out.instances0=instances.length;
+const reloads=[];global.nxTxFile='t.txt';global.nxLoadTranscript=(f,keep)=>reloads.push([f,keep]);
 instances[0].onopen();await tick();
+out.reloadsFirst=reloads.length;
 out.fetchesAfterOpen=fetches.length;
 out.statusIdle=statusText();
 instances[0].onerror();
@@ -66,6 +68,7 @@ timers.shift().fn();
 out.instances1=instances.length;
 const before=fetches.length;
 instances[1].onopen();await tick();
+out.reloadsAgain=reloads;
 out.refetched=fetches.length-before;
 out.fetchedUrl=fetches[fetches.length-1];
 out.statusBack=statusText();
@@ -82,6 +85,7 @@ def main() -> None:
         check("node で実行できる", False, r.stderr[-500:])
         sys.exit(1)
     out = json.loads(r.stdout.strip().splitlines()[-1])
+    check("つなぎ直したときだけ、切れていた間の行を読み直す", out["reloadsFirst"] == 0 and out["reloadsAgain"] == [["t.txt", True]], repr(out))
     ja = STRINGS["ja"]
     check("起動時に EventSource を 1 本つなぐ", out["instances0"] == 1, repr(out["instances0"]))
     check("つながったら /api/status を 1 回取る", out["fetchesAfterOpen"] == 1 and out["statusIdle"] == ja["nx.status_idle"],

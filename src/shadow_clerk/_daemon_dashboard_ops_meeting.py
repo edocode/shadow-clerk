@@ -44,6 +44,18 @@ class _DashboardHandlerMeetingOps:
         except (VoiceprintStoreError, OSError) as e:
             logger.warning("声紋サンプルの source を付け替えられない: %s", e)
 
+    def _free_meeting_name(self, ts: str, name: str | None = None) -> str:
+        """ts（YYYY-MM-DD HH:MM[:SS]）に始まる新しい会議のファイル名。同じ分に始まった記録があれば 1 分ずつずらす。
+
+        名前は分までしか持たないので、そのまま使うと別の会議や切り出し元そのものを上書きして発言が消える
+        """
+        start = datetime.datetime.strptime(ts[:16], "%Y-%m-%d %H:%M")
+        while True:
+            tn = TranscriptName(start.strftime("%Y%m%d%H%M"), name)
+            if not tn.has_files(os.path.dirname(transcript_file(self.recorder, tn.filename))):
+                return tn.filename
+            start += datetime.timedelta(minutes=1)
+
     def _extract_meeting(self) -> None:
         """POST /api/transcript/extract-meeting — タイムスタンプ範囲の行を会議ファイルへ移動"""
         try:
@@ -95,8 +107,7 @@ class _DashboardHandlerMeetingOps:
 
             # 会議ファイル名の決定
             if target == "new":
-                meeting_ts = start_ts.replace("-", "").replace(" ", "").replace(":", "")[:12]
-                meeting_name = TranscriptName(meeting_ts, name or None).filename
+                meeting_name = self._free_meeting_name(start_ts, name or None)
                 meeting_path = transcript_file(self.recorder, meeting_name)
                 # 会議開始/終了マーカー付きで作成
                 with open(meeting_path, "w", encoding="utf-8") as f:
@@ -111,6 +122,9 @@ class _DashboardHandlerMeetingOps:
                 meeting_path = transcript_path_in(self.recorder._output_dir, meeting_name)
                 if not meeting_path:
                     self._send_json({"status": "error", "message": t("dash.transcript_not_found")})
+                    return
+                if os.path.abspath(meeting_path) == os.path.abspath(t_path):  # 書き戻しで抽出した行が消える
+                    self._send_json({"status": "error", "message": t("dash.extract_same_file")})
                     return
                 existing_lines = []
                 if os.path.exists(meeting_path):
@@ -364,8 +378,7 @@ class _DashboardHandlerMeetingOps:
                 first_ts = next((ts_pattern.match(l).group(1) for _, l in seg if ts_pattern.match(l)), None)
                 if not first_ts:
                     continue
-                meeting_ts = first_ts.replace("-", "").replace(" ", "").replace(":", "")[:12]
-                meeting_name = TranscriptName(meeting_ts, None).filename
+                meeting_name = self._free_meeting_name(first_ts)
                 meeting_path = transcript_file(self.recorder, meeting_name)
                 with open(meeting_path, "w", encoding="utf-8") as f:
                     f.write(_start_marker_at(first_ts))

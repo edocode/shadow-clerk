@@ -40,4 +40,10 @@ STRINGS_JA_MEETING: dict[str, str] = {
     "cfg.ai_reference_dirs_ph": "例: sharable\n~/work/product",
     "cfg.ai_reference_dirs_warn": "会議中の AI アシスタントはその会議のフォルダで起動し、ここに書いたフォルダも読めるようにします（どの会議でも）。相対パスはデータフォルダから数えます。",
     "dash.move_recording_meeting": "記録中の会議は別の区分へ移せません。会議を終えてから変えてください",
+    "dash.summary_no_speech": "発言がまだ無いので、議事録を作れません",
+    "dash.config_broken": "config.yaml が YAML として読めないため、上書きしませんでした。ファイルを直してから保存してください",
+    "dash.rename_recording_meeting": "記録中の会議の名前は変えられません。会議を終えてから変えてください",
+    "dash.rename_translating": "この会議の翻訳が実行中です。翻訳が終わってから名前を変えてください",
+    "dash.rename_conflict": "同じ時刻に始まった同じ名前の会議が既にあります。別の名前にしてください",
+    "dash.extract_same_file": "切り出し元と同じファイルには移せません。別の会議を選んでください",
 }

@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -35,6 +36,11 @@ def summary_request(transcript_path: str) -> tuple[str, str] | None:
         return None
     out = os.path.join(os.path.dirname(transcript_path), tn.summary_filename)
     return f"会議が終了しました。{transcript_path} の議事録を作成し、{out} に書いてください。", out
+
+
+def summary_written(out: str, since: float) -> bool:
+    """since（time.time()）より後に議事録が書かれたか。前に作った議事録が残っていても「出来た」とみなさない"""
+    return os.path.isfile(out) and os.path.getmtime(out) >= since - 1  # ファイル時刻の粒度は time.time() より粗い
 
 
 def handoff_argv(served: ServedConsole, prompt: str, publish_to: str | None) -> list[str]:
@@ -70,6 +76,7 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
 
     def _run() -> None:
         logger.info("前の回のアシスタントに議事録を依頼します (session=%s): %s", served.session_id, out)
+        started = time.time()
         try:
             proc = subprocess.run(handoff_argv(served, prompt, publish_to), cwd=served.workdir,
                                   env=get_console().child_env(),
@@ -81,10 +88,10 @@ def handoff_summary(transcript_path: str, served: ServedConsole, publish_to: str
             return
         except Exception as e:  # pylint: disable=broad-except
             logger.warning("前の回のアシスタントが議事録を書けませんでした: %s", e, exc_info=e)
-            if not os.path.isfile(out):
+            if not summary_written(out, started):
                 on_fail()
             return
-        if proc.returncode != 0 or not os.path.isfile(out):
+        if proc.returncode != 0 or not summary_written(out, started):
             logger.warning("前の回のアシスタントが議事録を書けませんでした (exit=%s): %s",
                            proc.returncode, (proc.stderr or proc.stdout)[-500:])
             on_fail()

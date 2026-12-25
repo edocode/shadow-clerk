@@ -311,10 +311,12 @@ function nxConfirm({title,text,ok,onOk,onCancel}){
   nxModal('nxCfModal',true);
 }
 function nxRegenTranslation(){
+  const file=nxTxFile;  // 確認を開いている間に別のファイルへ移っても、開いたときのファイルを作り直す
   nxConfirm({title:I18N['nx.tr_regen_title'],text:I18N['nx.tr_regen_text'],ok:I18N['nx.regen_ok'],onOk:()=>{
-    const arg=nxFileArg(nxTxFile);
+    const arg=nxFileArg(file);
     nxCmd('translate_regenerate'+(arg?' '+arg:''));
-    nxTrMap=new Map();nxTrRows=[];nxRowsDrift=true;nxTrBusy=true;nxTrTarget=nxTxFile;nxAttachTr();
+    nxTrBusy=true;nxTrTarget=file;
+    if(file===nxTxFile){nxTrMap=new Map();nxTrRows=[];nxRowsDrift=true;nxAttachTr();}
     nxState.translating=true;nxRenderHeader();nxRenderTx(false);
   }});
 }

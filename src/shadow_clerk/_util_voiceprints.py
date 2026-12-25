@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import sys
 
+from shadow_clerk._atomic_file import atomic_write_json
+
 _EXPORT_USAGE = "Usage: clerk-util voiceprints-export <out.json> [name ...]   (名前を省くと声紋のある全員)"
 _IMPORT_USAGE = "Usage: clerk-util voiceprints-import <file.json> [name | name=取り込み先 ...]   (省くと全員を同じ名前で)"
 
@@ -28,8 +30,10 @@ def cmd_voiceprints_export(args: list[str]) -> None:
         _fail(f"書き出せませんでした: {e}")
     if not exp.people:
         _fail("声紋のある人がいません")
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(exp.to_dict(), f, ensure_ascii=False)
+    try:
+        atomic_write_json(out, exp.to_dict(), ".voiceprints-")  # 声紋は生体情報。本人だけが読める 0600 で書く
+    except OSError as e:
+        _fail(f"書き出せませんでした: {e}")
     print(f"{out}: {', '.join(p.name.value for p in exp.people)}")
     print("声紋は生体情報です。本人の同意を得てから渡してください")
 

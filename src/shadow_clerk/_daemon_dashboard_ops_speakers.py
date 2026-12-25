@@ -30,6 +30,7 @@ from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.naming_history import NamingRecord
 from shadow_clerk.domain.provisional_naming import ProvisionalNaming
 from shadow_clerk.domain.transcript_line import TranscriptLine
+from shadow_clerk.domain.transcript_rewrite import TranscriptRewrite
 from shadow_clerk.domain.speaker import Speaker
 from shadow_clerk.domain.speaker_group import GroupName, SpeakerEntry
 from shadow_clerk.domain.voiceprint import (
@@ -438,6 +439,8 @@ class _DashboardHandlerSpeakerOps:
         new_lines, renamed = relabel_lines_where(lines, pick_line)
         old_offset = self._read_translate_offset(t_path)
         self._atomic_write_lines(t_path, new_lines)
+        self.recorder.rewrite_journal.record_rewrite(
+            t_path, TranscriptRewrite(tuple(lines), tuple(range(len(lines))), tuple(new_lines)))
         if old_offset is not None:
             self._write_translate_offset(t_path, remap_offset(lines, new_lines, old_offset))
         translations = self._translation_paths(t_path)

@@ -61,7 +61,7 @@ class _Player:
     def set_on_span(self, fn) -> None:
         self.on_span = fn
 
-    def set_remote(self, remote) -> None:
+    def set_remote(self, remote, usable=None) -> None:
         self.remote = remote
 
     def set_foreign(self, backend) -> None:
@@ -245,7 +245,7 @@ class _RoutePlayer:
     def set_on_span(self, fn: Callable[[float, float | None], None]) -> None:
         pass
 
-    def set_remote(self, remote) -> None:
+    def set_remote(self, remote, usable=None) -> None:
         pass
 
     def set_foreign(self, backend) -> None:

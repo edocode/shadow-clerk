@@ -168,8 +168,25 @@ class _RecSink(_Sink):
         self.events.append("vv:" + self.backend.texts[int(pcm[0])])
 
 
-def _talk(ack: float | None = 0.05, route: bool = False, muted: list[bool] | None = None):
+class _Piper:
+    """英語だけを読む合成先。鳴らした音から文が分かるよう、VOICEVOX の代役と同じ表に積む"""
+    LANGUAGES = (Language.EN,)
+
+    def __init__(self, backend: "_TextBackend") -> None:
+        self.backend = backend
+
+    def synthesize(self, text: str) -> tuple[np.ndarray, int]:
+        if text == "Broken.":
+            raise RuntimeError("boom")
+        return self.backend.synthesize("piper " + text)
+
+    def credit(self) -> str:
+        return "piper"
+
+
+def _talk(ack: float | None = 0.05, route: bool = False, muted: list[bool] | None = None, piper: bool = False):
     backend, events, made = _TextBackend(), [], {}
+    foreign = _Piper(backend) if piper else None
     speech = BrowserSpeech()
     bus = _Bus(speech, ack, events)
 
@@ -187,7 +204,7 @@ def _talk(ack: float | None = 0.05, route: bool = False, muted: list[bool] | Non
     sink = _RecSink(events, backend)
     made["lines"] = []
     d = TalkDriver(made["lines"].append, config_loader=lambda: dict(_CONFIG), backend_factory=lambda cfg, v=None: backend,
-                   player_factory=player_factory, engine_factory=engine_factory, foreign_factory=lambda _c: None,
+                   player_factory=player_factory, engine_factory=engine_factory, foreign_factory=lambda _c: foreign,
                    route_factory=lambda: _Route(ok=route), sink_factory=lambda: sink, speech=speech,
                    monitor_muted=lambda: bool(muted and muted[0]))
     d.set_broadcaster(bus)
@@ -266,15 +283,29 @@ def test_driver_skips_without_tab() -> None:
     check("talk mode の外では lang を見ない", events2 == ["vv:Hello."] and bus2.sent == [], repr(events2))
 
 
-def test_driver_route_ignores_lang() -> None:
+def test_driver_route_without_piper_uses_voicevox() -> None:
     d, events, made, bus = _talk(route=True)
     d.speech_ready(_tab("tabA", "en"))
     d.start("x", None, None, "Chromium")
     d.say("Hello.", Language.EN)
     _wait(lambda: "vv:Hello." in events)
-    check("届け先ありでは lang を無視して VOICEVOX（話し出しの一声のあと）", len(events) == 2 and events[0] in [f"vv:{p}" for p in _PROBES[Language.JA]]
+    check("届け先ありで piper が無ければ VOICEVOX（話し出しの一声のあと）", len(events) == 2 and events[0] in [f"vv:{p}" for p in _PROBES[Language.JA]]
           and events[1] == "vv:Hello." and bus.sent == [],
           repr(events))
+    d.stop()
+
+
+def test_driver_route_speaks_english_with_piper() -> None:
+    d, events, made, bus = _talk(route=True, piper=True)
+    d.speech_ready(_tab("tabA", "en"))
+    d.start("x", None, None, "Chromium")
+    d.say("Hello.", Language.EN)
+    d.say("Broken.", Language.EN)
+    d.say("Bonjour.", Language.FR)
+    _wait(lambda: "vv:Bonjour." in events)
+    said = [e for e in events if e.removeprefix("vv:") not in _PROBES[Language.JA]]
+    check("届け先ありでも英文は piper。合成できない文と piper の言語でない文は、ブラウザでなく VOICEVOX",
+          said == ["vv:piper Hello.", "vv:Broken.", "vv:Bonjour."] and bus.sent == [], repr(events))
     d.stop()
 
 
@@ -323,7 +354,8 @@ if __name__ == "__main__":
     test_driver_routes_by_lang()
     test_driver_reads_inline_lang()
     test_driver_skips_without_tab()
-    test_driver_route_ignores_lang()
+    test_driver_route_without_piper_uses_voicevox()
+    test_driver_route_speaks_english_with_piper()
     test_driver_route_with_muted_monitor_is_solo()
     test_driver_stop_word_cancels_browser_sentence()
     sys.exit(0 if all(results) else 1)

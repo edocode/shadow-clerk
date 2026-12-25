@@ -15,6 +15,14 @@ def meeting_start_marker(started_at: datetime.datetime) -> str:
     return f"--- 会議開始 {started_at.strftime('%Y-%m-%d %H:%M')} ---\n"
 
 
+def meeting_start_time(line: str) -> datetime.datetime | None:
+    """会議開始の区切り行の時刻（分まで）。区切り行でなければ None"""
+    try:
+        return datetime.datetime.strptime(line.strip(), "--- 会議開始 %Y-%m-%d %H:%M ---")
+    except ValueError:
+        return None
+
+
 @dataclass(frozen=True)
 class MeetingSession:
     """進行中または完了した会議セッションを表すバリューオブジェクト。

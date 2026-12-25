@@ -76,6 +76,13 @@ def test_fallback() -> None:
     check("sherpa-onnx が無ければ Whisper に戻る", (t._backend, t._loaded_model_id) == ("whisper", "small"),
           repr((t._backend, t._loaded_model_id)))
 
+    def unreachable(_device: str) -> None:
+        raise RuntimeError("could not download the model")
+    tr._prepare_sherpa_onnx, tr._load_parakeet_ja = lambda: None, unreachable
+    t = tr.Transcriber(language="ja")
+    t.load_model()
+    check("モデルを取得できなくても Whisper に戻る", t._backend == "whisper", t._backend)
+
 
 if __name__ == "__main__":
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:

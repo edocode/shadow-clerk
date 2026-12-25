@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_pronounce_api import _FakeRecogniser, _settle, check, results  # noqa: E402
 from shadow_clerk import _daemon_pronounce_kana as kana  # noqa: E402
-from shadow_clerk._daemon_pronounce import ArmError, PronounceDriver, align  # noqa: E402
+from shadow_clerk._daemon_pronounce import ArmError, PronounceDriver, align, compare  # noqa: E402
 from shadow_clerk._daemon_pronounce_ipa import G2PError  # noqa: E402
 from shadow_clerk.domain import OpKind, PronunciationTask  # noqa: E402
 
@@ -156,7 +156,25 @@ def test_free_japanese() -> None:
           {"kind": "del", "expected": "ー", "actual": "", "focus": False} in ops, repr(attempts))
 
 
+def test_linked_words() -> None:
+    """語の境目で母音が続くと実測は長音になる。正しく言ったのに食い違いにしない"""
+    if not kana.has_sudachi():
+        print("[SKIP] sudachi が無い")
+        return
+    for text, spoken in (("日本語を教えてください", "にほんごをおしえてください"), ("会議に行きました", "かいぎにいきました")):
+        words, per_word = kana.expected_words(text)
+        comps = compare(words, per_word, kana.actual_morae(spoken), (), kana.sub_cost, kana.linked_morae(per_word))
+        check(f"続けて言っても一致: {text}", all(op.kind.value == "same" for c in comps for op in c.ops), repr(comps))
+        check("期待列は語ごとの表記のまま", [c.expected for c in comps] == list(per_word))
+        check("語ごとの実測も語の表記", "ー" not in comps[1].actual + comps[-1].actual, repr(comps))
+    words, per_word = kana.expected_words("日本語を教えてください")
+    comps = compare(words, per_word, kana.actual_morae("にほんごおしえてください"), (), kana.sub_cost,
+                    kana.linked_morae(per_word))
+    check("助詞の脱落は食い違いのまま", any(op.kind.value != "same" for c in comps for op in c.ops))
+
+
 if __name__ == "__main__":
+    test_linked_words()
     test_morae()
     test_devoicing()
     test_expected_words()

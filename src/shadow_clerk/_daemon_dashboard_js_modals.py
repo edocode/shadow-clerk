@@ -298,10 +298,7 @@ function openCfgFromWelcome(){closeWelcome();openCfg();}
 async function setWelcomeDismissed(on){
   // チェックした時点で保存する。あとで × で閉じても効くようにするため
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.welcome_dismissed=!!on;
-    await fetch('/api/config',{method:'POST',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    await saveCfgPatch({welcome_dismissed:!!on});
   }catch(e){}
 }
 
@@ -313,14 +310,14 @@ async function maybeShowSkillUpdate(){
   if(!old.length)return;
   try{
     const cfg=await(await fetch('/api/config')).json();
-    if(cfg.skill_update_dismissed_version===st.bundled)return;
+    if(cfg.skill_update_dismissed_version===st.versions)return;
   }catch(e){}
   _outdatedSkills=old.map(t=>t.name);
   document.getElementById('skillUpdateBody').innerHTML=
     `<div style="font-size:12px;line-height:1.7">`
     +`${esc((I18N['skill_update.body']||'').replace('{bundled}',st.bundled))}</div>`
     +_skillRows(old);
-  document.getElementById('skillUpdateModal').dataset.bundled=st.bundled;
+  document.getElementById('skillUpdateModal').dataset.versions=st.versions;
   document.getElementById('skillUpdateModal').classList.add('open');
 }
 
@@ -349,14 +346,11 @@ async function updateOutdatedSkills(btn){
 
 async function dismissSkillUpdate(){
   const m=document.getElementById('skillUpdateModal');
-  const version=m.dataset.bundled||'';
+  const version=m.dataset.versions||'';
   m.classList.remove('open');
   // 同じ版では二度と出さない。毎回出ると必ず無視されるようになる
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.skill_update_dismissed_version=version;
-    await fetch('/api/config',{method:'POST',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    await saveCfgPatch({skill_update_dismissed_version:version});
   }catch(e){}
 }
 

@@ -392,8 +392,12 @@ def fold_command_text(text: str) -> str:
 
 
 def compile_command_pattern(pattern: str) -> re.Pattern:
-    """コマンドのパターン（組み込み・custom_commands）。照合する文と同じく fold_command_text でそろえる"""
-    return re.compile(fold_command_text(pattern), re.IGNORECASE)
+    """コマンドのパターン（組み込み・custom_commands）。照合する文と同じく fold_command_text でそろえる。
+    全角の記号は書いたとおりの文字として扱う（「天気は？」の ？ は NFKC で ? になり、直前の字が省略可になってしまう）"""
+    def literal(m: re.Match[str]) -> str:
+        folded = unicodedata.normalize("NFKC", m[0])
+        return re.escape(folded) if set(folded) & set(r".^$*+?{}[]\|()-") else m[0]
+    return re.compile(fold_command_text(re.sub(r"[^\x00-\x7f]", literal, pattern)), re.IGNORECASE)
 
 
 VOICE_COMMANDS = [

@@ -422,16 +422,20 @@ class _RecorderCommandMixin:
         talk の Claude が自分で Advice / Analysis を書くので、アシスタントを立てると記入が二重になる。
         event_id はカレンダーの予定から始めるときの ID で、その予定を「始めた」と記録し、参加予定者もその予定から取る
         """
-        if event_id and (gcal := getattr(self, "gcal_monitor", None)):
-            gcal.claim(event_id)
+        if gcal := getattr(self, "gcal_monitor", None):
+            if event_id:
+                gcal.claim(event_id)
+            else:
+                event_id = gcal.release(meeting_name)
         now = datetime.datetime.now()
         with self.transcript_lock:
             self.output_path = self._transcript_path(TranscriptName(now.strftime("%Y%m%d%H%M"), meeting_name).filename)
             with open(self.output_path, "a", encoding="utf-8") as f:
                 f.write(meeting_start_marker(now))
             self.current_session = MeetingSession.start(self.output_path, now, analyze)
-        with open(SESSION_FILE, "w", encoding="utf-8") as f:
-            f.write(self.output_path)
+            # ロックの中で書く。外だと、文字起こし側の日付変更チェックが「会議中でない」と見て録音先を日次へ戻す
+            with open(SESSION_FILE, "w", encoding="utf-8") as f:
+                f.write(self.output_path)
         logger.info("会議開始: %s", self.output_path)
         logger.info(t("rec.meeting_start", path=self.output_path))
         self._save_attendees_for_session(self.output_path, event_id)
@@ -450,16 +454,16 @@ class _RecorderCommandMixin:
                 f.write(MEETING_END_MARKER)
             # 明示的 output 指定の場合はその値に戻す、そうでなければ現在日付のデフォルト
             self.output_path = self.args.output if self._explicit_output else self._get_default_output()
+            try:
+                os.remove(SESSION_FILE)
+            except FileNotFoundError:
+                pass
         logger.info("会議終了: %s", session_transcript)
         logger.info(t("rec.meeting_end", path=session_transcript))
         if session:
             ended = session.end()
             logger.info("会議セッション終了: 開始=%s 終了=%s",
                         ended.started_at.strftime("%H:%M:%S"), ended.ended_at.strftime("%H:%M:%S"))
-        try:
-            os.remove(SESSION_FILE)
-        except FileNotFoundError:
-            pass
         return session_transcript
 
     def _spawn_finish(self, transcript_path: str) -> None:
@@ -501,6 +505,8 @@ class _RecorderCommandMixin:
             self.switch_meeting(sanitize_meeting_name(cmd.split(None, 1)[1]))
 
         elif cmd == "end_meeting":
+            if gcal := getattr(self, "gcal_monitor", None):
+                gcal.release()
             if prev := self._close_meeting():
                 self._spawn_finish(prev)
 

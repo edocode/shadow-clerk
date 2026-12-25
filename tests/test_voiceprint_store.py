@@ -6,13 +6,18 @@ import logging
 import os
 import stat
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 import shadow_clerk._daemon_voiceprint_clusters as cluster_mod
 import shadow_clerk._daemon_voiceprint_store as store_mod
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore, VoiceprintStoreError
-from shadow_clerk.domain.voiceprint import PersonName, SampleStatus, VoiceSample
+from shadow_clerk.domain.voiceprint import PersonName, SampleOrigin, SampleStatus, VoiceSample
+
+
+ALICE = PersonName("alice")
 
 
 def _sample(seed: int, ts: str = "2026-10-09 10:00:00") -> VoiceSample:
@@ -57,6 +62,26 @@ def test_cap_keeps_newest(store, monkeypatch) -> None:
     store.add({PersonName("太郎"): [_sample(i, f"2026-10-09 10:00:0{i}") for i in range(5)]})
     assert [s.recorded_at for s in store.samples(PersonName("太郎"))] == \
         ["2026-10-09 10:00:02", "2026-10-09 10:00:03", "2026-10-09 10:00:04"]
+
+
+def test_cap_drops_imported_first_and_chosen_last(store, monkeypatch) -> None:
+    monkeypatch.setattr(store_mod, "load_config", lambda: {"voiceprint_max_samples": 3})
+    enrolled = replace(_sample(0, "t0"), origin=SampleOrigin.ENROLLED)
+    store.add({ALICE: [enrolled, _sample(1, "t1"), _sample(2, "t2")]})
+    change = store.update({ALICE: [replace(_sample(3, "t3"), origin=SampleOrigin.IMPORTED)]}, {})
+    assert [s.recorded_at for s in store.samples(ALICE)] == ["t0", "t1", "t2"] and not change.added
+    store.add({ALICE: [_sample(4, "t4")]})
+    assert [s.recorded_at for s in store.samples(ALICE)] == ["t0", "t2", "t4"]
+
+
+def test_moved_samples_survive_the_cap(store, monkeypatch) -> None:
+    monkeypatch.setattr(store_mod, "load_config", lambda: {"voiceprint_max_samples": 2})
+    bob = PersonName("bob")
+    imported = replace(_sample(9, "t9"), origin=SampleOrigin.IMPORTED)
+    store.add({ALICE: [replace(_sample(0, "t0"), origin=SampleOrigin.ENROLLED), _sample(1, "t1")]})
+    store.add({bob: [imported]})
+    assert store.move_samples("bob", ALICE, {imported.key}) == 1
+    assert [s.recorded_at for s in store.samples(ALICE)] == ["t0", "t9"] and not store.samples(bob)
 
 
 def test_delete(store) -> None:

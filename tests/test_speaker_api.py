@@ -185,6 +185,9 @@ def test_assign_many_to_one() -> None:
     assert "[太郎] About next week's release" in _read(TR)
     assert [e.label for e in read_voices(_p(MTG))] == ["太郎", "相手B", "太郎"]
     assert VoiceprintStore().people() == {"太郎": 2}
+    # /api/watch の読み手が、名前の長さで動いたバイト位置を写せる
+    end = len("".join(LINES).encode("utf-8"))
+    assert h.recorder.rewrite_journal.remap_since(_p(MTG), 0, end) == (len(body.encode("utf-8")), 1)
 
 
 def test_assign_enrolls_only_entries_still_in_transcript() -> None:

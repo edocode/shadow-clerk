@@ -8,13 +8,14 @@ import logging
 import os
 import re
 import threading
+from collections.abc import Collection
 from shadow_clerk.i18n import t
 from shadow_clerk._atomic_file import atomic_write_lines
 from shadow_clerk._daemon_dashboard_base import transcript_file, transcript_path_in
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_constants import SESSION_FILE
 from shadow_clerk.domain import TranscriptRewrite, meeting_start_marker
-from shadow_clerk._transcript_layout import carry_shots
+from shadow_clerk._transcript_layout import carry_shots, is_only_markers, shot_refs
 from shadow_clerk._transcript_name import TranscriptName
 
 logger = logging.getLogger("shadow-clerk")
@@ -94,7 +95,7 @@ class _DashboardHandlerOps:
     @staticmethod
     def _related_file_names(t_path: str, tn: TranscriptName | None,
                             all_files: set[str]) -> list[str]:
-        """t_path に付随する関連ファイル（翻訳・summary・advice・analysis・offset）の basename 一覧を返す。
+        """t_path に付随する関連ファイル（翻訳・summary・advice・analysis・offset・本文が指すスクショ）の basename 一覧を返す。
 
         削除処理（_cleanup_transcript_files）と削除確認モーダルの表示で
         同じ集合を使い、「確認に出ていないファイルが消える」不一致を防ぐ。
@@ -108,29 +109,41 @@ class _DashboardHandlerOps:
                     related.append(f)
             for name in (tn.summary_filename, tn.advice_filename,
                          tn.analysis_filename, tn.voices_filename, tn.naming_filename,
-                         tn.provisional_filename):
+                         tn.provisional_filename, tn.attendees_filename):
                 if name in all_files:
                     related.append(name)
         offset_name = base + ".translate_offset"
         if offset_name in all_files:
             related.append(offset_name)
-        return related
+        return related + [f for f in shot_refs(t_path) if f in all_files]
 
-    def _cleanup_transcript_files(self, t_path: str, tn: TranscriptName | None) -> list[str]:
-        """transcript ファイルと関連ファイルを削除し、削除ファイル名リストを返す。
+    def _is_recording_meeting(self, t_path: str) -> bool:
+        return self.recorder.output_path == t_path and os.path.exists(SESSION_FILE)
+
+    def _files_deleted_with(self, t_path: str, tn: TranscriptName | None, all_files: set[str]) -> list[str]:
+        """t_path の削除で一緒に消えるファイル。録音中の会議は続くので、開始時にしか書かれない参加者リストは残す"""
+        keep = tn.attendees_filename if tn and self._is_recording_meeting(t_path) else None
+        return [f for f in self._related_file_names(t_path, tn, all_files) if f != keep]
+
+    def _cleanup_transcript_files(self, t_path: str, tn: TranscriptName | None, keep: Collection[str] = ()) -> list[str]:
+        """transcript ファイルと関連ファイル（keep を除く）を削除し、削除ファイル名リストを返す。
         transcript 本体の削除に失敗した場合は空リストを返す。"""
         output_dir = os.path.dirname(t_path)
+        recording = self._is_recording_meeting(t_path)
         try:
             all_files = set(os.listdir(output_dir))
         except OSError:
             all_files = set()
+        related = self._files_deleted_with(t_path, tn, all_files)  # 本文を読むので、本体を消す前に
         deleted: list[str] = []
         try:
             os.remove(t_path)
             deleted.append(os.path.basename(t_path))
         except OSError:
             return []
-        for name in self._related_file_names(t_path, tn, all_files):
+        for name in related:
+            if name in keep:
+                continue
             try:
                 os.remove(os.path.join(output_dir, name))
                 deleted.append(name)
@@ -145,7 +158,7 @@ class _DashboardHandlerOps:
                       if k == t_path or (trans_prefix and k.startswith(trans_prefix))]:
                 del self.file_watcher._mtimes[k]
         if self.recorder.output_path == t_path:
-            if os.path.exists(SESSION_FILE):
+            if recording:
                 # 会議中は書き込み先を動かさない（以降の発話と終了マーカーが日次へ漏れる）。
                 # 開始マーカーだけの会議ファイルを作り直す。呼び出し元は transcript_lock を持たない
                 session = getattr(self.recorder, "current_session", None)
@@ -272,7 +285,8 @@ class _DashboardHandlerOps:
             [("transcript", daily_path)] + [("translation", p) for p in merged_translations],
             [])
 
-        deleted = self._cleanup_transcript_files(t_path, tn)
+        # 同じフォルダの日次へ移した行は、スクショを元の場所のまま指している
+        deleted = self._cleanup_transcript_files(t_path, tn, keep=shot_refs(t_path))
         if not deleted:
             self._send_json({"status": "error", "message": t("dash.merge_to_daily_error")})
             return
@@ -391,8 +405,7 @@ class _DashboardHandlerOps:
     @staticmethod
     def _is_only_markers(lines: list[str]) -> bool:
         """行リストが空またはマーカー行・空行のみか判定"""
-        marker_re = re.compile(r"^---\s.*\s---\s*$")
-        return all(marker_re.match(line.strip()) or not line.strip() for line in lines)
+        return is_only_markers(lines)
 
     def _check_and_cleanup_empty_transcript(self, t_path: str) -> list[str]:
         """transcript が空またはマーカー行のみの場合、関連ファイルごと削除。削除ファイル名リスト返却。"""

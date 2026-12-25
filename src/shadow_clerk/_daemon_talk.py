@@ -87,23 +87,28 @@ PROBE_VOICE_FRAMES = 5
 _PROBE_PLAY_LIMIT_SEC = 3.0  # 一声の再生を待つ上限
 _VOICE_RECENT_SEC = 1.0  # 譲った後、monitor のこの秒数に声が無ければ相手は黙った
 _YIELD_LINE_WAIT_SEC = 3.0  # 譲った後、相手が黙ってから発言の確定行を待つ上限
-# talk 終了後もこの秒数はモニターの文字起こしを捨てる。
-# stop() の後もキューに積まれた音声が ASR を通ってくるため
+# talk 終了後もこの秒数はモニターの文字起こしを捨てる（stop() の後もキューに積まれた音声が ASR を通ってくる）
 STOP_MONITOR_GRACE_SEC = 5.0
 # かな・漢字を含む文は日本語。聞き取りの言語が英語でも、日本語の説明は VOICEVOX で読む
 _JA_SCRIPT_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 
 # "Claude、〇〇して" のような Claude 宛ての依頼・質問を検出する
-# 先頭に Claude（日本語 ASR では「クロード」）があり、依頼（て形）または疑問（?）で終わる
+# 先頭に Claude（日本語 ASR では「クロード」）があり、依頼（て形・ください・お願い、英語は Can you … など）
+# または疑問（?）で終わる。句点と、聞き取りのかな注記「(まとめた?)」（kana_hint）は落としてから見る
 _CLAUDE_REQUEST_RE = re.compile(
-    r'^(?:[Cc]laude|クロード)[、,。]?\s*.+(?:[てで](?:ください|ほしい|みて|くれ|くれない)?|[?？]|ませんか[?？]?)$'
-)
+    r'^(?:[Cc]laude|クロード)[、,。]?\s*(?:'
+    r'.+(?:[てで](?:ください|下さい|ほしい|みて|くれ|くれない)?|(?:お|ご)[^、。]*(?:ください|下さい)'
+    r'|お願い(?:します|いたします|できますか)?|[?？]|ませんか[?？]?)$'
+    r'|(?:(?:can|could|would|will) you|please|tell|show|explain|summari[sz]e|give|help|what|how|why|when|where|who|which)\b)',
+    re.IGNORECASE)
+_LINE_TAIL_RE = re.compile(r'(?:\s*\([^()]*\?\)|[\s。．.!！])+$')
 # 進行形・です/ます形で終わる場合は依頼ではない（例: "Claudeにやらせてます"）
 _NON_REQUEST_SUFFIX_RE = re.compile(r'(?:います|ています|てます|ていた|いた|いる|ている)$')
 
 
 def _is_addressed_to_claude(text: str) -> bool:
     """Claude 宛ての依頼・質問か。多人数会議で応答が必要かを判定する"""
+    text = _LINE_TAIL_RE.sub("", text)
     return bool(_CLAUDE_REQUEST_RE.match(text)) and not bool(_NON_REQUEST_SUFFIX_RE.search(text))
 
 
@@ -263,7 +268,7 @@ class TalkDriver:
                 player = self._player_factory(backend, config, self._report_error)
             foreign = self._foreign_factory(config)
             player.set_foreign(foreign)  # ja 以外の文は piper で読み、届け先にも流す
-            player.set_remote(self._speech)  # piper が無ければ練習言語の文はダッシュボードのブラウザで読む（ほかの参加者がいる間は使わない）
+            player.set_remote(self._speech, lambda: not self._with_others())  # piper が無ければダッシュボードのブラウザで読む
             tail_sec = _float_setting(config, "talk_echo_tail_sec", 0.3, 0.0, 30.0)
             echo = EchoFilter(tail_sec=tail_sec)
             player.set_on_played(lambda text, s, e: echo.record(SpokenSpan(s, e, text)))
@@ -533,10 +538,10 @@ class TalkDriver:
             lang = self._context_language_locked()
             player, phrase = self._player, filler_phrase(lang, self._filler_last)
             self._filler_said, self._filler_at, self._filler_last = said, time.monotonic(), phrase
-            browser = self._browser_language_locked(lang)
+            other = self._other_language_locked(lang)
             silent = time.monotonic() - self._sound_at
         logger.info("talk: つなぎ %r (lang=%s, 無音 %.1f秒)", phrase, lang.value, silent)
-        player.speak(phrase, browser)
+        player.speak(phrase, other)
 
     def _segment_language_locked(self, text: str, lang: Language | None) -> Language | None:
         """英語の会話で lang を付け忘れた文を VOICEVOX で読まない"""
@@ -549,9 +554,9 @@ class TalkDriver:
         heard = Language.coerce(self._heard_language() or "")
         return heard if isinstance(heard, Language) and not self._with_others() else self._lang
 
-    def _browser_language_locked(self, lang: Language | None) -> Language | None:
-        """lang の文をブラウザで読むならその言語。読み上げの言語（VOICEVOX）と同じか、ほかの参加者がいるなら None"""
-        return lang if lang is not None and lang != self._lang and not self._with_others() else None
+    def _other_language_locked(self, lang: Language | None) -> Language | None:
+        """lang が読み上げの言語（VOICEVOX）と違えばその言語（piper かブラウザで読む）。同じなら None"""
+        return lang if lang is not None and lang != self._lang else None
 
     # --- 出力 ---
 
@@ -561,8 +566,8 @@ class TalkDriver:
         display があれば transcript の行にはそれを書く（読むのは text。答えの綴りを見せない語学の練習用）
         text の中の <en>…</en> の区間はその言語で、外は lang で読む（区間ごとに下の lang の扱いに従う）
 
-        lang が読み上げの言語（VOICEVOX）と違えば、その文はダッシュボードのブラウザで読む。ほかの参加者がいる talk mode
-        （ブラウザの音は会議アプリに届かない）と talk mode の外（一時的な再生器）では lang を見ない
+        lang が読み上げの言語（VOICEVOX）と違えば、その文は piper、無ければダッシュボードのブラウザで読む。ほかの参加者が
+        いれば（ブラウザの音は会議アプリに届かない）ブラウザの代わりに VOICEVOX で読む。talk mode の外では lang を見ない
         話し終えるのを待つ間に発言が届いたら、話題が変わったかもしれないので話さずにその発言を返す。
         届け先ありで話し出しが誰かと重なったら、譲って話さずに、その人の発言を返す（届く前なら空）。
         話したとき（話すものが無いとき、待つ間に talk mode が終わったときも）は None
@@ -592,11 +597,11 @@ class TalkDriver:
             self._write_line(TranscriptLine(self._clock(), Speaker.CLAUDE, shown))
         with self._lock:
             player = self._player
-            parts = [(seg, self._browser_language_locked(self._segment_language_locked(seg, lg)))
+            parts = [(seg, self._other_language_locked(self._segment_language_locked(seg, lg)))
                      for seg, lg in said.segments]
         if player is not None:
-            for seg, browser in parts:
-                player.speak(seg, browser)
+            for seg, other in parts:
+                player.speak(seg, other)
             return None
         config = self._config_loader()
         self._speak_once(self._backend_factory(config, None), config, said.plain)

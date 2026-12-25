@@ -124,6 +124,26 @@ def test_finish_meeting_applies_before_summary(monkeypatch) -> None:
     assert order == ["apply", "summary"]
 
 
+def test_finish_meeting_without_speech_makes_no_summary(monkeypatch, tmp_path) -> None:
+    import shadow_clerk._daemon_recorder_finish as cmd_mod
+    monkeypatch.setattr(cmd_mod, "apply_provisional", lambda rec, path: None)
+    monkeypatch.setattr(cmd_mod, "load_config", lambda: {"auto_summary": True})
+    asked: list[str] = []
+
+    class _R(_RecorderFinishMixin):
+        def _start_auto_summary(self, config: dict, path: str) -> None:
+            asked.append(path)
+    path = tmp_path / "transcript-209901011000.txt"
+    _R()._finish_meeting(str(path))
+    for body in ("", "--- 会議開始 2099-01-01 10:00 ---\n\n--- 会議終了 ---\n"):
+        path.write_text(body, encoding="utf-8")
+        _R()._finish_meeting(str(path))
+    assert asked == []
+    path.write_text("--- 会議開始 2099-01-01 10:00 ---\n[2099-01-01 10:00:05] [自分] はい\n", encoding="utf-8")
+    _R()._finish_meeting(str(path))
+    assert asked == [str(path)]
+
+
 def test_domain_round_trip_and_line_override() -> None:
     p = ProvisionalNaming().with_labels({"相手A": "太郎"}).with_lines({(A1, "相手A")}, {"name": "次郎"})
     assert ProvisionalNaming.parse(p.to_json()) == p

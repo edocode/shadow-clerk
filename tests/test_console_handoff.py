@@ -46,7 +46,7 @@ def _summary_path(transcript: str) -> str:
 
 def _run(returncode: int = 0, result: str = "", write_summary: bool = True,
          timeout: bool = False, oserror: bool = False,
-         stdout: str | None = None) -> Callable[..., subprocess.CompletedProcess]:
+         stdout: str | None = None, stale: bool = False) -> Callable[..., subprocess.CompletedProcess]:
     def fake(argv: list[str], **kw: object) -> subprocess.CompletedProcess:
         _run.calls.append((argv, kw))  # type: ignore[attr-defined]
         if timeout:
@@ -56,6 +56,8 @@ def _run(returncode: int = 0, result: str = "", write_summary: bool = True,
         if write_summary:
             with open(_summary_path(FIRST), "w", encoding="utf-8") as f:
                 f.write("# 議事録\n")
+        if stale:
+            os.utime(_summary_path(FIRST), (0, 0))
         out = json.dumps({"result": result}) if stdout is None else stdout
         return subprocess.CompletedProcess(argv, returncode, out, "")
     return fake
@@ -123,6 +125,8 @@ def test_no_publish() -> None:
 def test_failures() -> None:
     notes, fails, _ = _handoff("artifact", result="https://example.com/x", write_summary=False)
     check("summary が無ければ on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
+    notes, fails, _ = _handoff("artifact", stale=True)
+    check("前に作った議事録が残っているだけなら on_fail", fails == 1 and not notes, f"{fails} {notes}")
     notes, fails, _ = _handoff("artifact", returncode=1)
     check("終了コード ≠ 0 は on_fail 1 回", fails == 1 and not notes, f"{fails} {notes}")
     notes, fails, _ = _handoff("artifact", timeout=True)

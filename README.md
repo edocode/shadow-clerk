@@ -506,7 +506,8 @@ mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -p 8765:8765 \
+  --network host \
+  -v /etc/localtime:/etc/localtime:ro \
   -v "$HOME/.local/share/shadow-clerk:/data" \
   -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
@@ -514,7 +515,9 @@ docker run --rm \
   shadow-clerk
 ```
 
-The dashboard is at <http://localhost:8765>. It shares the data directory (settings, transcripts, translations,
+The dashboard is at <http://localhost:8765>, reachable from this machine only. `--network host` is needed: with a
+published port (`-p`), the dashboard opens but refuses every action. The `/etc/localtime` mount gives the container your
+time zone. The container shares the data directory (settings, transcripts, translations,
 minutes) and the Whisper model cache with a local install.
 
 ### docker-compose
@@ -541,7 +544,7 @@ Add the following to the `shadow-clerk` service in `docker-compose.yml`, adding 
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    command: ["--dashboard-host", "0.0.0.0", "--device", "cuda"]
+    command: ["--device", "cuda"]
 ```
 
 ## Usage
@@ -855,7 +858,7 @@ the meeting assistant, reads the end of the last few practice sessions to sugges
 practice (and, a minute before time is up, whether to stop or keep going), and runs
 pronunciation, conversation, listening or immersion practice (practice language only; corrections are written to the 💡 AI advice tab instead of spoken). Corrections go to **Advice** and the practice log with example
 sentences to **Analysis** in the 💡 AI advice tab; lines starting with 🔊 are read aloud when you click them, in the
-language tagged after it (`🔊[en] …`); `🔊[en|sentence] Question 1` shows only "Question 1" and reads the hidden sentence (listening practice). Claude speaks English sentences with piper (the `piper` extra; a VCTK speaker — English, Scottish, Irish, American, Indian… accents — picked at random for each talk, narrowed to an accent, replaced by a plain recommended voice, or fixed with `talk_piper_voice`; pronunciation drills switch to a plain voice of the English to practise, `english_accent` (American `en_US-hfc_female/male-medium`, or British `en_GB-cori/jenny_dioco-medium` or VCTK speaker `p226`) via `POST /api/talk-voice {"standard": true}`) instead of VOICEVOX, so they also reach the app Claude's voice is sent to (e.g. a recording). The model (~80 MB) is downloaded to the data folder on first use. Without piper, and for other practice languages, Claude uses the browser's voice (Web Speech API)
+language tagged after it (`🔊[en] …`); `🔊[en|sentence] Question 1` shows only "Question 1" and reads the hidden sentence (listening practice). Claude speaks English sentences with piper (the `piper` extra; a VCTK speaker — English, Scottish, Irish, American, Indian… accents — picked at random for each talk, narrowed to an accent, replaced by a plain recommended voice, or fixed with `talk_piper_voice`; pronunciation drills switch to a plain voice of the English to practise, `english_accent` (American `en_US-hfc_female/male-medium`, or British `en_GB-cori/jenny_dioco-medium` or VCTK speaker `p226`) via `POST /api/talk-voice {"standard": true}`) instead of VOICEVOX, so they also reach the app Claude's voice is sent to (e.g. a recording). The model (~80 MB) is downloaded to the data folder on first use. While other participants are in the talk, sentences piper cannot read are spoken by VOICEVOX. Otherwise, without piper and for other practice languages, Claude uses the browser's voice (Web Speech API)
 instead of VOICEVOX, so keep the dashboard open and click it once (browsers only allow speech after a user action);
 without such a tab those sentences are not spoken (VOICEVOX would read them with a Japanese accent) and the talk status shows a warning. While the recognition language is not the conversation language (e.g. `en` in immersion practice), fillers are in that language and English sentences sent without `lang` also go to the browser. The speaker (monitor) is muted while practising, and
 Claude ends with a "今日の練習のまとめ: …" line that the next session builds on.

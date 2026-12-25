@@ -10,6 +10,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 
 from shadow_clerk._daemon_dashboard_ops_screenshot import _DashboardHandlerScreenshotOps as Ops
 from shadow_clerk._daemon_screen_capture import ScreenCaptureError
@@ -45,7 +46,7 @@ class _FakeHandler(Ops):
         self.rfile = io.BytesIO(raw)
         self.sent: dict = {}
         # daemon では DashboardHandler.recorder がクラス属性で入る
-        self.recorder = type("_Rec", (), {"output_path": output_path,
+        self.recorder = type("_Rec", (), {"output_path": output_path, "transcript_lock": threading.Lock(),
                                           "_output_dir": os.path.dirname(output_path) or tempfile.gettempdir()})()
 
     def _send_json(self, data) -> None:

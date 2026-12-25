@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import shutil
+from functools import lru_cache
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING
 
@@ -61,6 +62,21 @@ def carry_shots(lines: Iterable[str], src_dir: str, dst_dir: str) -> int:
             shutil.move(src, dst)
             moved += 1
     return moved
+
+
+@lru_cache(maxsize=4096)
+def _shot_refs(path: str, _mtime_ns: int, _size: int) -> tuple[str, ...]:
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return tuple(dict.fromkeys(m[1] for line in f if (m := _SHOT_REF_RE.search(line))))
+
+
+def shot_refs(path: str) -> tuple[str, ...]:
+    """transcript が参照するスクショのファイル名。読めなければ空。一覧のたびに読み直さないよう覚えておく"""
+    try:
+        st = os.stat(path)
+        return _shot_refs(path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return ()
 
 
 def owner(filename: str) -> TranscriptName | None:
@@ -254,3 +270,20 @@ def _listdir(path: str) -> list[str]:
         return os.listdir(path)
     except OSError:
         return []
+
+
+_MARKER_RE = re.compile(r"^---\s.*\s---$")
+
+
+def is_only_markers(lines: Iterable[str]) -> bool:
+    """会議開始・終了などのマーカー行と空行だけか（空も含む）"""
+    return all(not (s := line.strip()) or _MARKER_RE.match(s) for line in lines)
+
+
+def has_speech(path: str) -> bool:
+    """transcript に発言の行があるか。ファイルが無ければ False"""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return not is_only_markers(f)
+    except FileNotFoundError:
+        return False

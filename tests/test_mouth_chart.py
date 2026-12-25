@@ -101,6 +101,8 @@ def test_route() -> None:
     from shadow_clerk._daemon_dashboard_base import _DashboardHandlerBase
 
     class _H(_DashboardHandlerBase):
+        headers: dict = {}
+
         def __init__(self) -> None:  # pylint: disable=super-init-not-called
             self.path, self.served = "/mouth", ""
 

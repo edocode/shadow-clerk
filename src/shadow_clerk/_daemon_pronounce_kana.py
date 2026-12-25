@@ -115,6 +115,16 @@ def expected_words(text: str) -> tuple[tuple[str, ...], tuple[tuple[str, ...], .
     return tuple(words), tuple(out)
 
 
+def linked_morae(per_word: Sequence[Sequence[str]]) -> tuple[str, ...] | None:
+    """語ごとの期待モーラ列を、続けて言ったときの列にする。語の境目で母音が続けば、実測と同じく長音になる
+    （「日本語を」の を、「会議に行く」の い）。長さが変わるなら None（連結した列のまま突き合わせる）"""
+    expected = [m for seq in per_word for m in seq]
+    joined = morae("".join(m.removesuffix(DEVOICED) for m in expected))
+    if len(joined) != len(expected):
+        return None
+    return tuple(j + DEVOICED if e.endswith(DEVOICED) else j for j, e in zip(joined, expected))
+
+
 def actual_morae(decoded: str) -> tuple[str, ...]:
     """かな認識モデルの出力（語区切りの `|` や空白を含む）をモーラ列にする"""
     return morae("".join(c for c in decoded if is_kana(c)))

@@ -114,6 +114,18 @@ def test_cap() -> None:
     misheard.append([{"actual": f"a{i}", "heard": "x"} for i in range(MAX_ENTRIES + 50)], p)
     check("件数の上限を守る", len(misheard.load(p)) == MAX_ENTRIES,
           str(len(misheard.load(p))))
+    with open(p, encoding="utf-8") as f:
+        body = f.read()
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(body.replace(HEADER + "\n", HEADER + "\n# メモ\n").rstrip("\n"))  # 手で書き足し、末尾の改行も無い
+    added = misheard.append([{"actual": "遷移", "heard": "繊維", "note": "推定"}], p)
+    got = misheard.load(p)
+    check("満杯でも新しい対は残り、いちばん古い対が落ちる",
+          len(added) == 1 and len(got) == MAX_ENTRIES and got[-1].key == ("遷移", "繊維")
+          and got[0].actual == "a51" and got[-2].actual == f"a{MAX_ENTRIES + 49}", f"{len(got)} {got[0]} {got[-2:]}")
+    with open(p, encoding="utf-8") as f:
+        check("ヘッダとコメントは残す", f.read().startswith(HEADER + "\n# メモ\n"))
+    check("満杯でも既にある対は足さない", misheard.append([{"actual": "遷移", "heard": "繊維"}], p) == [])
 
 
 def test_endpoints() -> None:

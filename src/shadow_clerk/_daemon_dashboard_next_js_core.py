@@ -54,11 +54,17 @@ function nxOn(eventType,fn){
   nxHandlers.push([eventType,h]);
   if(nxEs)nxEs.addEventListener(eventType,h);
 }
+let nxWasOpen=false;
 function nxConnect(){
   const es=new EventSource('/api/events');
   nxEs=es;
   nxHandlers.forEach(([type,h])=>es.addEventListener(type,h));
-  es.onopen=()=>{nxState.connected=true;nxFetchStatus();};
+  es.onopen=()=>{
+    nxState.connected=true;nxFetchStatus();
+    // 切れていた間の行は SSE で届かないので、つなぎ直したら読み直す
+    if(nxWasOpen&&typeof nxTxFile!=='undefined'&&nxTxFile)nxLoadTranscript(nxTxFile,true);
+    nxWasOpen=true;
+  };
   es.onerror=()=>{
     try{es.close();}catch(e){}
     if(nxEs!==es)return;

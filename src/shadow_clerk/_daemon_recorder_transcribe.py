@@ -241,11 +241,12 @@ class _RecorderTranscribeMixin:
                 return last_file_speaker
 
         # 日付変更チェック（セッション中でなく、明示的 output 指定でない場合のみ）
-        if not self._explicit_output and not os.path.exists(SESSION_FILE):
-            new_path = self._get_default_output()
-            if new_path != self.output_path:
-                logger.info("日付変更検出、出力先切り替え: %s", new_path)
-                self.output_path = new_path
+        with self.transcript_lock:  # 会議の開始・終了（録音先と SESSION_FILE の切り替え）の途中を見ない
+            if not self._explicit_output and not os.path.exists(SESSION_FILE):
+                new_path = self._get_default_output()
+                if new_path != self.output_path:
+                    logger.info("日付変更検出、出力先切り替え: %s", new_path)
+                    self.output_path = new_path
 
         if self.talk.uses_glossary:
             text = self.word_replacer.apply(text, self.transcriber.language)
@@ -326,7 +327,10 @@ class _RecorderTranscribeMixin:
     def _transcribe_thread(self) -> None:
         """文字起こしスレッド"""
         logger.info("文字起こしスレッド開始")
-        self.transcriber.load_model()
+        try:
+            self.transcriber.load_model()
+        except Exception:  # pylint: disable=broad-except  # スレッドを残す。セグメントが来るたびに読み直す
+            logger.exception("モデルを読み込めません。発話が来たら読み直します")
 
         # ターミナル表示用ラベル（i18n 対応）
         display_labels = {"mic": t("speaker.mic"), "monitor": t("speaker.monitor")}

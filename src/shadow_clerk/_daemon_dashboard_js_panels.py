@@ -102,9 +102,7 @@ async function saveCustomCmds(){
     if(p.trim()||a.trim())rows.push({pattern:p,action:a});
   });
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.custom_commands=rows;
-    await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    if(!await saveCfgPatch({custom_commands:rows}))return;
     const s=document.getElementById('customCmdSaved');s.style.display='inline';
     setTimeout(()=>s.style.display='none',2000);
   }catch(e){}

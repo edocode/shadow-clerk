@@ -102,7 +102,7 @@ function nxOnConsoleSse(d){
 async function nxPollConsole(){
   try{
     const d=await nxApi('/api/status'),s=nxState.status;
-    if(!s||s.console_running!==d.console_running||s.console_transcript!==d.console_transcript
+    if(!s||['mute_mic','mute_monitor','translating'].some(k=>!!s[k]!==!!d[k])||s.console_running!==d.console_running||s.console_transcript!==d.console_transcript
       ||s.talk_console_running!==d.talk_console_running||!(s.talk||{}).active!==!(d.talk||{}).active){nxApplyStatus(d);nxRenderAll();}
   }catch(e){}
 }
@@ -254,7 +254,7 @@ function nxOnRightClick(e){
   const a=b.dataset.ra;
   if(a==='gen')nxGenSummary();
   else if(a==='gen-claude')nxPostSummary({file:nxRt.file,provider:'claude'});
-  else if(a==='regen')nxConfirm({title:I18N['nx.sum_regen_title'],text:I18N['nx.sum_regen_text'],ok:I18N['nx.regen_ok'],onOk:nxGenSummary});
+  else if(a==='regen'){const file=nxState.cur;nxConfirm({title:I18N['nx.sum_regen_title'],text:I18N['nx.sum_regen_text'],ok:I18N['nx.regen_ok'],onOk:()=>nxGenSummary(file)});}
   else if(a==='reload')nxLoadRight(nxRt.file,true).then(()=>nxToast(I18N['nx.sum_reloaded']));
   else if(a==='copy')nxCopyText(nxRt.sum.content).then(ok=>nxToast(I18N[ok?'nx.sum_copied':'nx.copy_failed']));
   else if(a==='ai-start')nxAiStart();

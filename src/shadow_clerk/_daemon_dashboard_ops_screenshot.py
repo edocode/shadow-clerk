@@ -76,7 +76,8 @@ class _DashboardHandlerScreenshotOps:
 
         appended = False
         if transcript_path:
-            appended = self._screenshot_append_transcript(transcript_path, now, filename, title, url)
+            with self.recorder.transcript_lock:  # 行の削除・名前付けの書き戻しと重なると、この行が消える
+                appended = self._screenshot_append_transcript(transcript_path, now, filename, title, url)
 
         logger.info("screenshot: %s (transcript=%s)", filename, "yes" if appended else "no")
         self._send_json({
@@ -179,11 +180,8 @@ class _DashboardHandlerScreenshotOps:
         発言と区別できるようにしてある。要約・翻訳からは除外していないため、
         行頭に「画面キャプチャ:」を付けて LLM が意味を取れる形にしている。
         """
-        parts = [f"画面キャプチャ: {filename}"]
-        if title:
-            parts.append(title.replace("|", "/"))
-        if url:
-            parts.append(url.replace("|", "/"))
+        # 改行を残すと、ページのタイトルで偽の発言行を書けてしまう
+        parts = [f"画面キャプチャ: {filename}", *(" ".join(s.replace("|", "/").split()) for s in (title, url) if s.strip())]
         line = f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] [画面] {' | '.join(parts)}\n"
         try:
             with open(transcript_path, "a", encoding="utf-8") as f:

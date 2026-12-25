@@ -1,11 +1,13 @@
 """Shadow-clerk daemon: ダッシュボード HTTP ハンドラー（ルーティング・基本エンドポイント）"""
 from __future__ import annotations
+import ipaddress
 import json
 from typing import Any
 import logging
 import os
 import queue
 import re
+import socket
 from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from urllib.parse import urlparse, parse_qs
@@ -18,7 +20,7 @@ from shadow_clerk._daemon_summary_regen import regenerate_summary
 from shadow_clerk._daemon_dashboard_html import _HTML_TEMPLATE
 from shadow_clerk._daemon_dashboard_next_html import _NEXT_HTML_TEMPLATE
 from shadow_clerk._transcript_attendees import read_attendees
-from shadow_clerk._transcript_layout import TranscriptLayout
+from shadow_clerk._transcript_layout import TranscriptLayout, has_speech
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk._markdown import render_markdown
 from shadow_clerk.domain import ConsoleRole
@@ -58,6 +60,20 @@ def is_localhost_client(client_address: tuple | None) -> bool:
     return client in _ALLOWED_CLIENTS
 
 
+def _is_own_host(host: str) -> bool:
+    """Host ヘッダがこのマシンを指す名前（localhost・IP アドレス・ホスト名）か。
+
+    よそのドメイン名を 127.0.0.1 に向ける DNS リバインディングでは、Origin と Host がそのドメインで一致する
+    """
+    name = (urlparse(f"//{host}").hostname or "").rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        own = socket.gethostname().lower()
+        return name == "localhost" or name.endswith(".localhost") or name in (own, f"{own.split('.')[0]}.local")
+
+
 def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
     """クロスオリジンの POST を弾くための Origin ヘッダ判定。
 
@@ -71,7 +87,7 @@ def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
       Origin を送らないため、README に載せた起動レシピ
       (`curl -sX POST localhost:8765/api/console/start`) を壊さない
     - Origin があり、Host から組み立てた自分のオリジンと一致しなければ拒否
-    - Host が無ければ判定できないので保守的に拒否
+    - Host が無ければ判定できないので保守的に拒否。このマシンを指さない名前も拒否（DNS リバインディング）
     - Sec-Fetch-Site があれば same-origin 以外は拒否する
       (対応ブラウザでの多層防御。無ければ何もしない)
     - allow_extension なら chrome-extension:// も通す。ブラウザ拡張
@@ -86,7 +102,7 @@ def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
     host = headers.get("Host")
     if not host:
         return False
-    if origin != f"http://{host}":
+    if origin != f"http://{host}" or not _is_own_host(host):
         return False
     sec_fetch_site = headers.get("Sec-Fetch-Site")
     if sec_fetch_site is not None and sec_fetch_site != "same-origin":
@@ -170,6 +186,11 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
         pass  # suppress default request logging
 
     def do_GET(self) -> None:
+        # 読み取りは Origin が付かないので Host だけで見る（DNS リバインディングで文字起こしや設定を読ませない）
+        if (host := self.headers.get("Host")) and not _is_own_host(host):
+            logger.warning("GET を拒否 (host=%s)", host)
+            self.send_error(403)
+            return
         path = urlparse(self.path).path
         if path == "/":
             self._serve_html(_NEXT_HTML_TEMPLATE)
@@ -478,7 +499,7 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
             info["has_advice"] = tn.advice_filename in all_files
             info["has_analysis"] = tn.analysis_filename in all_files
             # 削除確認モーダル用: 実際に一緒に削除される関連ファイル一覧
-            info["related"] = self._related_file_names(
+            info["related"] = self._files_deleted_with(
                 paths[f], tn, all_files)
             file_info[f] = info
             if tn.meeting_group is not None:
@@ -638,6 +659,9 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
             transcript_path = self.recorder.output_path
         if not transcript_path or not os.path.exists(transcript_path):
             self._send_json({"status": "error", "message": t("dash.transcript_not_found")})
+            return
+        if not has_speech(transcript_path):
+            self._send_json({"status": "error", "message": t("dash.summary_no_speech")})
             return
         # API の設定がないときに画面で「Claude で作る」を選んだ
         provider = "claude" if data.get("provider") == "claude" else None
