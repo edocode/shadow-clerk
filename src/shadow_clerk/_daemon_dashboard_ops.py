@@ -117,15 +117,24 @@ class _DashboardHandlerOps:
             related.append(offset_name)
         return related + [f for f in shot_refs(t_path) if f in all_files]
 
+    def _is_recording_meeting(self, t_path: str) -> bool:
+        return self.recorder.output_path == t_path and os.path.exists(SESSION_FILE)
+
+    def _files_deleted_with(self, t_path: str, tn: TranscriptName | None, all_files: set[str]) -> list[str]:
+        """t_path の削除で一緒に消えるファイル。録音中の会議は続くので、開始時にしか書かれない参加者リストは残す"""
+        keep = tn.attendees_filename if tn and self._is_recording_meeting(t_path) else None
+        return [f for f in self._related_file_names(t_path, tn, all_files) if f != keep]
+
     def _cleanup_transcript_files(self, t_path: str, tn: TranscriptName | None, keep: Collection[str] = ()) -> list[str]:
         """transcript ファイルと関連ファイル（keep を除く）を削除し、削除ファイル名リストを返す。
         transcript 本体の削除に失敗した場合は空リストを返す。"""
         output_dir = os.path.dirname(t_path)
+        recording = self._is_recording_meeting(t_path)
         try:
             all_files = set(os.listdir(output_dir))
         except OSError:
             all_files = set()
-        related = self._related_file_names(t_path, tn, all_files)  # 本文を読むので、本体を消す前に
+        related = self._files_deleted_with(t_path, tn, all_files)  # 本文を読むので、本体を消す前に
         deleted: list[str] = []
         try:
             os.remove(t_path)
@@ -149,7 +158,7 @@ class _DashboardHandlerOps:
                       if k == t_path or (trans_prefix and k.startswith(trans_prefix))]:
                 del self.file_watcher._mtimes[k]
         if self.recorder.output_path == t_path:
-            if os.path.exists(SESSION_FILE):
+            if recording:
                 # 会議中は書き込み先を動かさない（以降の発話と終了マーカーが日次へ漏れる）。
                 # 開始マーカーだけの会議ファイルを作り直す。呼び出し元は transcript_lock を持たない
                 session = getattr(self.recorder, "current_session", None)

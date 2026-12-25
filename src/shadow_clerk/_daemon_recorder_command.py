@@ -426,7 +426,7 @@ class _RecorderCommandMixin:
             if event_id:
                 gcal.claim(event_id)
             else:
-                gcal.release(meeting_name)
+                event_id = gcal.release(meeting_name)
         now = datetime.datetime.now()
         with self.transcript_lock:
             self.output_path = self._transcript_path(TranscriptName(now.strftime("%Y%m%d%H%M"), meeting_name).filename)

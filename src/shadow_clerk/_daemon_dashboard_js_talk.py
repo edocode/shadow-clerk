@@ -52,11 +52,16 @@ async function fillModelSel(){
   if(want&&!['opus','sonnet','haiku'].includes(want)){const o=document.createElement('option');o.value=want;o.textContent=want;sel.appendChild(o);}
   sel.value=want;
 }
+/* 設定を保存する。サーバーが断ったら（config.yaml が壊れているなど）理由を出して false */
+async function saveCfgPatch(patch){
+  const r=await(await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)})).json();
+  if(r&&r.status==='error'){alert(r.message);return false;}
+  return true;
+}
 async function saveTalkCfg(key,val){
   try{const cfg=await(await fetch('/api/config')).json();
     if((cfg[key]||'')===val)return;
-    cfg[key]=val;
-    await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});}catch(e){}
+    await saveCfgPatch({[key]:val});}catch(e){}
 }
 let _talkPresets=[];
 async function loadTalkPresets(){
@@ -185,9 +190,7 @@ async function savePersonas(){
     if(!n||!tx)return;ps[n]=tx;if(tr.querySelector('input[type=radio]').checked)def=n;
   });
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.talk_personas=ps;cfg.talk_default_persona=def;
-    await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    if(!await saveCfgPatch({talk_personas:ps,talk_default_persona:def}))return;
     const s=document.getElementById('personaSaved');s.style.display='inline';setTimeout(()=>s.style.display='none',2000);
     if(document.getElementById('talkModal').classList.contains('open'))await fillPersonaSel();
   }catch(e){}
@@ -259,10 +262,9 @@ async function saveVoice(){
   try{
     if(talkModeName()&&voiceToMode()){await saveModeVoice(v);voiceRenderScope();}
     else{
-      const cfg=await(await fetch('/api/config')).json();
-      cfg.talk_speaker_id=v.speaker_id;VOICE_KEYS.forEach(k=>cfg['talk_'+k]=v[k]);
-      await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
-      _voiceCfg=cfg;_voiceCfgSpeaker=v.speaker_id;
+      const patch={talk_speaker_id:v.speaker_id};VOICE_KEYS.forEach(k=>patch['talk_'+k]=v[k]);
+      if(!await saveCfgPatch(patch))return;
+      Object.assign(_voiceCfg,patch);_voiceCfgSpeaker=v.speaker_id;
     }
     const s=document.getElementById('voiceSaved');s.style.display='inline';setTimeout(()=>s.style.display='none',2000);
   }catch(e){document.getElementById('voiceErr').textContent=String(e);}

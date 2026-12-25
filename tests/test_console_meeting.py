@@ -29,7 +29,7 @@ class _Fake:
         self.running = False
         self.workdir = self.transcript = ""
         self.argv: list[str] = []
-        self.stops = 0
+        self.stops = self.screen_seq = 0
 
     def is_running(self) -> bool:
         return self.running
@@ -103,18 +103,29 @@ def test_pending_handover(fake: _Fake, first: str, second: str) -> None:
         _scenario(keep_served=False)
         check("served が無ければ on_fail", not handed and fails == [1], f"{handed} {fails}")
 
-        orig_timeout, mod.HANDOFF_TIMEOUT_SEC = mod.HANDOFF_TIMEOUT_SEC, 0.05
+        orig_timeout, mod.HANDOFF_TIMEOUT_SEC = mod.HANDOFF_TIMEOUT_SEC, 0.2
+        orig_recheck, mod._PENDING_RECHECK_SEC = mod._PENDING_RECHECK_SEC, 0.1
         try:
             handed.clear()
             fails.clear()
             open(first, "a", encoding="utf-8").close()
             mod.start_console_for(first)
-            mod.served.clear()
+            fake = mod.get_console()
             mod.request_summary_from_console(first, lambda: fails.append(1), lambda _m: None)
+            for _ in range(8):  # 画面が動いている＝まだ書いている
+                time.sleep(0.05)
+                fake.screen_seq += 1
+            check("書いている途中の端末があれば、時間を過ぎても待つ", not fails and not handed, f"{handed} {fails}")
             time.sleep(0.5)
+            check("端末が止まったままなら on_fail。同じ会話を --resume しない", fails == [1] and not handed, f"{handed} {fails}")
+
+            fails.clear()
+            mod.request_summary_from_console(first, lambda: fails.append(1), lambda _m: None)
+            fake.stop()
+            time.sleep(0.5)
+            check("端末を閉じていれば handoff する", len(handed) == 1 and not fails, f"{handed} {fails}")
         finally:
-            mod.HANDOFF_TIMEOUT_SEC = orig_timeout
-        check("端末に頼んだまま時間内に出来なければ on_fail", fails == [1], repr(fails))
+            mod.HANDOFF_TIMEOUT_SEC, mod._PENDING_RECHECK_SEC = orig_timeout, orig_recheck
     finally:
         mod.handoff_summary = orig  # type: ignore[assignment]
         mod.served.clear()

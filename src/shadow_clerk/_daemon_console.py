@@ -224,6 +224,11 @@ class ConsoleSession:
                     "可能性があります")
         logger.info("AI Console 停止")
 
+    @property
+    def screen_seq(self) -> int:
+        """画面が変わるたびに増える番号。動いているか（止まって入力を待っているか）を見分けるのに使う"""
+        return self._seq
+
     def is_running(self) -> bool:
         pty_session = self._pty
         return pty_session is not None and pty_session.is_running()

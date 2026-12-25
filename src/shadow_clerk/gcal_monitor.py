@@ -316,21 +316,21 @@ class GCalMonitor:
         return [_event_view(e, self._processed.get(e.get("id", ""), "pending"))
                 for e in events if "dateTime" in e.get("start", {})]
 
-    def _find_ongoing_event(self, lead_sec: int = 0) -> dict | None:
+    def _find_ongoing_event(self, lead_sec: int | None = None) -> dict | None:
         """現在時刻に進行中のイベントを返す（_last_events から）。
 
-        lead_sec > 0 は参加予定者用: 会議は開始 buffer 秒前に始まるので、その時点から進行中とみなし、
+        lead_sec を渡すのは参加予定者用: 会議は開始 buffer 秒前に始まるので、その時点から進行中とみなし、
         前の会議と重なれば開始の遅いほう（これから始まる会議）を返す。
-        0 は会議名用: 実際に始まっている予定の最初のもの（開始前の予定の名前を付けない）
+        渡さないのは会議名用: 実際に始まっている予定の最初のもの（開始前の予定の名前を付けない）
         """
         now_utc = datetime.datetime.utcnow()
-        lead = datetime.timedelta(seconds=lead_sec)
+        lead = datetime.timedelta(seconds=lead_sec or 0)
         found: tuple[datetime.datetime, dict] | None = None
         for event in self._last_events:
             start_dt, end_dt = _view_times(event)
             if not (start_dt and end_dt and start_dt - lead <= now_utc < end_dt):
                 continue
-            if not lead_sec:
+            if lead_sec is None:
                 return event
             if found is None or start_dt > found[0]:
                 found = (start_dt, event)
@@ -392,22 +392,24 @@ class GCalMonitor:
             return True
         return self._notifying(run)
 
-    def release(self, meeting: str | None = None) -> None:
+    def release(self, meeting: str | None = None) -> str | None:
         """利用者が会議を終えた（meeting=None）・予定を選ばずに meeting を始めた: 前の予定と今の会議の結び付きを切る。
 
         切らないと、予定の終了時刻（やカレンダーからの削除）で、関係のない今の会議を終えてしまう。
-        meeting が進行中の予定と同じ名前なら、その予定の会議とみなして結び直す。gcal 自身の end_meeting でも通る
+        meeting が進行中の予定と同じ名前なら、その予定の会議とみなして結び直し、
+        その ID を返す（参加予定者もその予定から取らせるため）。gcal 自身の end_meeting でも通る
         """
-        def run() -> None:
+        def run() -> str | None:
             now_utc = datetime.datetime.utcnow()
             for event in self._last_events if meeting else []:
                 start_dt, end_dt = _view_times(event)
                 if start_dt and end_dt and start_dt <= now_utc < end_dt \
                         and event["meeting"] == meeting:
                     self._begin(event["id"], end_dt, now_utc)
-                    return
+                    return event["id"]
             self._end_started(now_utc)
-        self._notifying(run)
+            return None
+        return self._notifying(run)
 
     def _end_started(self, now_utc: datetime.datetime, keep: str = "") -> None:
         """開始済みの予定（keep を除く）を ended にする"""

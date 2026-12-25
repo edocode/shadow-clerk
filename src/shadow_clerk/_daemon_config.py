@@ -5,6 +5,7 @@ import logging
 import os
 import yaml
 from shadow_clerk import CONFIG_FILE
+from shadow_clerk._atomic_file import atomic_write_lines
 from shadow_clerk.i18n import t
 from shadow_clerk._daemon_constants import DEFAULT_CONFIG
 
@@ -73,8 +74,5 @@ def read_config_file() -> dict | None:
 
 def write_config_file(config: dict) -> None:
     os.makedirs(os.path.dirname(CONFIG_FILE) or ".", exist_ok=True)
-    tmp = CONFIG_FILE + ".tmp"
-    # FileWatcher が毎秒読むので、truncate 中の部分 YAML を読ませない
-    with open(tmp, "w", encoding="utf-8") as f:
-        yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
-    os.replace(tmp, CONFIG_FILE)
+    # FileWatcher が毎秒読むので、truncate 中の部分 YAML を読ませない。API キーが入ることがあるので 0600 にもなる
+    atomic_write_lines(CONFIG_FILE, [yaml.dump(config, default_flow_style=False, allow_unicode=True)], prefix=".config-")

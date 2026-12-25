@@ -111,6 +111,8 @@ def main() -> int:
         raw = yaml.safe_load(f)
     check("旧設定 gcal_buffer_minutes を秒に移す", migrated and raw == {"gcal_buffer_seconds": 300, "gcal_integration": True},
           str(raw))
+    check("書き直した config.yaml はほかのユーザーが読めない（API キーが入ることがある）",
+          os.name == "nt" or os.stat(CONFIG_FILE).st_mode & 0o077 == 0, oct(os.stat(CONFIG_FILE).st_mode))
     _write_config({"gcal_buffer_minutes": 5, "gcal_buffer_seconds": 60})
     migrated = gm.migrate_buffer_minutes()
     with open(CONFIG_FILE, encoding="utf-8") as f:

@@ -298,10 +298,7 @@ function openCfgFromWelcome(){closeWelcome();openCfg();}
 async function setWelcomeDismissed(on){
   // チェックした時点で保存する。あとで × で閉じても効くようにするため
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.welcome_dismissed=!!on;
-    await fetch('/api/config',{method:'POST',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    await saveCfgPatch({welcome_dismissed:!!on});
   }catch(e){}
 }
 
@@ -353,10 +350,7 @@ async function dismissSkillUpdate(){
   m.classList.remove('open');
   // 同じ版では二度と出さない。毎回出ると必ず無視されるようになる
   try{
-    const cfg=await(await fetch('/api/config')).json();
-    cfg.skill_update_dismissed_version=version;
-    await fetch('/api/config',{method:'POST',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    await saveCfgPatch({skill_update_dismissed_version:version});
   }catch(e){}
 }
 

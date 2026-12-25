@@ -58,12 +58,15 @@ class VoiceprintStoreError(Exception):
     """voiceprints.json を読めない。空とみなして上書きすると溜めた声紋が消えるので、書き込みを止める"""
 
 
-def _within_cap(samples: list, cap: int) -> list:
+def _within_cap(samples: list, cap: int, moved: set[tuple[str, str]]) -> list:
     """cap 件を超えた分を落とす。取り込んだもの → 自動で溜まったもの → 人が選んだもの（登録・戻した）の順に、
-    同じ種類の中では古いものから落とす。並びは変えない"""
+    同じ種類の中では古いものから落とす。並びは変えない。moved（ほかの人から移したもの）は、落とすとどちらからも
+    消えるので最後に回す"""
     def rank(d: object) -> int:
         if not isinstance(d, dict):
             return -1
+        if (d.get("source"), d.get("recorded_at")) in moved:
+            return 3
         if d.get("origin") == SampleOrigin.IMPORTED.value:
             return 0
         return 2 if d.get("origin") == SampleOrigin.ENROLLED.value or d.get("status") == SampleStatus.KEPT.value else 1
@@ -177,6 +180,7 @@ class VoiceprintStore:
                     people[name] = kept
                 else:
                     people.pop(name, None)
+            moved = set().union(*change.removed.values())
             for name, samples in add.items():
                 merged = people.get(name.value, [])
                 seen = {(d.get("source"), d.get("recorded_at")) for d in merged if isinstance(d, dict)}
@@ -186,7 +190,7 @@ class VoiceprintStore:
                         seen.add(sample.key)
                         new.add(sample.key)
                         merged.append(sample.to_dict())
-                people[name.value] = merged = _within_cap(merged, cap)
+                people[name.value] = merged = _within_cap(merged, cap, moved)
                 if stored := new & {(d.get("source"), d.get("recorded_at")) for d in merged if isinstance(d, dict)}:
                     change.added[name.value] = stored
             for name in {n.value for n in add} | set(change.removed):

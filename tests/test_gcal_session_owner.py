@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import tempfile
 import threading
@@ -149,3 +150,25 @@ def test_new_meeting_is_not_quiet_yet(tmp_path: Path) -> None:
     p.write_text(meeting_start_marker(datetime.datetime(2026, 12, 16, 10, 0)), encoding="utf-8")
     rule = QuietRule(3, 30)
     assert not rule.is_quiet(str(p), now) and rule.is_quiet(str(p), now + datetime.timedelta(minutes=1))
+
+
+def _saved_attendees(env: _Env) -> list[str]:
+    with open(env.rec.output_path.removesuffix(".txt") + ".attendees.json", encoding="utf-8") as f:
+        return json.load(f)["attendees"]
+
+
+def test_unnamed_start_takes_name_and_attendees_from_the_same_event(env: _Env) -> None:
+    a, b = _event("a", -30, 0.3, "A"), _event("b", 0.3, 30, "B")
+    a["attendees"], b["attendees"] = [{"displayName": "alice"}], [{"displayName": "bob"}]
+    env.mon._last_events = [gm._event_view(e, "") for e in (a, b)]
+    env.rec._execute_command("start_meeting")
+    assert env.meeting == "A" and _saved_attendees(env) == ["alice"]
+
+
+def test_attendees_come_from_the_later_event_even_without_a_buffer(env: _Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gm, "_buffer_seconds", lambda: 0)
+    a, b = _event("a", -60, 30, "A"), _event("b", -5, 30, "B")
+    a["attendees"], b["attendees"] = [{"displayName": "alice"}], [{"displayName": "bob"}]
+    env.mon._last_events = [gm._event_view(e, "") for e in (a, b)]
+    env.rec._execute_command("start_meeting 雑談")
+    assert _saved_attendees(env) == ["bob"]

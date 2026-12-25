@@ -138,7 +138,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
 - 監視対象: `gcal_calendar_id`（デフォルト `primary`）
 - 前後バッファ: `gcal_buffer_seconds`（開始 N 秒前。ポーリングごとに設定から読む）/ `gcal_end_buffer_minutes`（終了 N 分後）。旧設定 `gcal_buffer_minutes` は起動時に秒へ移す（`migrate_buffer_minutes`。新しい設定があればそちらを残す）
 - 開始トリガー（開始 N 秒前）が次回ポーリング（60 秒後）より前に来るときは、その時刻に起きて送る。1 秒早く起きても送る。取得に失敗したら、続けて 3 回までは 10 秒で取り直す（開始トリガーを取りこぼさない）
-- 参加予定者（`attendees.json`）は、gcal が始めた会議・予定を選んで始めた会議ならその予定から取る。予定 ID の無い `start_meeting`（音声コマンドなど）は、その時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ。名前なしで始めた会議の名前（`get_ongoing_event_name`）は、実際に始まっている予定から取る（開始前の予定の名前は付けない）
+- 参加予定者（`attendees.json`）は、gcal が始めた会議・予定を選んで始めた会議ならその予定から取る。予定 ID の無い `start_meeting`（音声コマンドなど）は、その時点で進行中のイベントから取る。開始 N 秒前から進行中とみなし、前の会議と重なるときは開始の遅いほうを選ぶ。名前なしで始めた会議の名前（`get_ongoing_event_name`）は、実際に始まっている予定から取る（開始前の予定の名前は付けない）。会議の名前が進行中の予定と同じなら、参加予定者もその予定から取る（`release()` が返す ID）
 - **連続する会議の切り替え**: 別の会議が進行中（`.clerk_session` がある）のまま次の予定の開始トリガーが来たら、すぐには始めず `PendingSwitch`（`domain/meeting_switch.py`。予定 ID・会議名・時刻・`deferred`）を 1 つだけ持って確認を待つ。会議中でなければ従来どおり `start_meeting`、再起動で復元済みの同名の会議なら送らず記録だけ
   - 待ちは `_lock`（RLock。recorder の `transcript_lock` より先に取る）で守り、変化は `on_switch_change` で SSE `switch_pending`（`PendingSwitch` の dict か `null`）に流す。`/api/status` の `pending_switch` にも載る
   - 確認の返事は `POST /api/meeting {action: switch | defer}`。`switch` は `accept_switch()`（recorder の `switch_meeting` を呼んで予定を開始済みにする）、`defer` は `deferred` にして確認の表示を止める。待ちが無ければ HTTP 200 の `{"status":"error","message":"no pending switch"}`

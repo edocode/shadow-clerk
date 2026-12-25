@@ -74,6 +74,16 @@ def test_cap_drops_imported_first_and_chosen_last(store, monkeypatch) -> None:
     assert [s.recorded_at for s in store.samples(ALICE)] == ["t0", "t2", "t4"]
 
 
+def test_moved_samples_survive_the_cap(store, monkeypatch) -> None:
+    monkeypatch.setattr(store_mod, "load_config", lambda: {"voiceprint_max_samples": 2})
+    bob = PersonName("bob")
+    imported = replace(_sample(9, "t9"), origin=SampleOrigin.IMPORTED)
+    store.add({ALICE: [replace(_sample(0, "t0"), origin=SampleOrigin.ENROLLED), _sample(1, "t1")]})
+    store.add({bob: [imported]})
+    assert store.move_samples("bob", ALICE, {imported.key}) == 1
+    assert [s.recorded_at for s in store.samples(ALICE)] == ["t0", "t9"] and not store.samples(bob)
+
+
 def test_delete(store) -> None:
     store.add({PersonName("太郎"): [_sample(1)]})
     assert store.delete("太郎") is True

@@ -82,6 +82,7 @@ const fetch=async (url,opt)=>{
       Object.assign(TALK,{active:!!b.on,topic:b.on?b.topic:'',persona:b.on?b.persona:'',route:{app:b.on&&b.route||'',connected:!!(b.on&&b.route)}});
       return ok({status:'ok',talk:TALK});
     }
+    if(url==='/api/config'&&MOCK.cfgBroken)return ok({status:'error',message:'config broken'});
     if(url==='/api/meeting')return ok(MOCK.meetingFail?{status:'error',message:'Meeting failed'}:{status:'ok'});
     if(url==='/api/talk-presets')MOCK.presets=MOCK.presets.filter(p=>p.name!==b.name).concat([{name:b.name,fields:b.fields}]);
     if(url==='/api/talk-presets/delete')MOCK.presets=MOCK.presets.filter(p=>p.name!==b.name);
@@ -244,6 +245,8 @@ await openVoice();els.voiceScopeMode.checked=false;els.voiceScopeDefault.checked
 out.voiceDefaultShown=vview();
 els.voice_speed.value='0.9';posts.length=0;await saveVoice();
 out.voiceSaveDefault=posts.map(p=>[p[0],p[1].talk_speed]);
+{const said=[];const orig=global.alert;global.alert=m=>said.push(m);MOCK.cfgBroken=true;els.voiceSaved.style.display='none';
+await saveVoice();out.voiceSaveRefused=[said,els.voiceSaved.style.display];MOCK.cfgBroken=false;global.alert=orig;}
 posts.length=0;await clearModeVoice();
 out.voiceClear=[posts.map(p=>[p[0],'voice' in p[1].fields,p[1].fields.topic]),...vview()];
 posts.length=0;await nxStartTalk();out.voiceStartNone='voice' in posts.find(p=>p[0]==='/api/talk-mode')[1];
@@ -297,10 +300,12 @@ check("↻ はいまの音を出しているアプリを読み直し、選んで
       out["reload"] == ["Chromium", ["", "Chromium", "Teams"]], repr(out["reload"]))
 check("↻ は「自分にだけ」を保つ", out["reloadSelf"] == "", repr(out["reloadSelf"]))
 check("開始: 先にモデルを保存し、/api/talk-mode の本文は現行 startTalk と同じ、届け先を覚える",
-      out["start"] == [["config", "opus", ""],
+      out["start"] == [["config", "opus", None],
                        ["talk", {"on": True, "topic": "宿題の整理", "persona": "やさしい先生", "workdir": "/w/acme",
                                  "route": "Zoom", "glossary": False, "early_reply": False}],
-                       ["config", "sonnet", "Zoom"]], repr(out["start"]))
+                       ["config", None, "Zoom"]], repr(out["start"]))
+check("サーバーが設定の保存を断ったら、理由を出して「保存しました」を出さない",
+      out["voiceSaveRefused"] == [["config broken"], "none"], repr(out["voiceSaveRefused"]))
 a = out["afterStart"]
 check("開始後: モーダルを閉じ、ヘッダは「Claude と会話を終了」、中央に会議中の帯、ドロワーは Claude と会話 の画面",
       a[0] is False and a[1] == ja["nx.talk_btn_end"] and a[2] and a[3] and a[5] == "talk", repr(a))

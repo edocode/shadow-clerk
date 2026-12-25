@@ -18,9 +18,10 @@ os.environ["SHADOW_CLERK_DATA_DIR"] = DATA
 
 import pytest  # noqa: E402
 
+import shadow_clerk._daemon_dashboard_ops as ops_mod  # noqa: E402
 import shadow_clerk._daemon_dashboard_ops_config as cfg_mod  # noqa: E402
 import shadow_clerk._daemon_voiceprint_store as store_mod  # noqa: E402
-from shadow_clerk._daemon_dashboard_base import is_same_origin_request  # noqa: E402
+from shadow_clerk._daemon_dashboard_base import _DashboardHandlerBase, is_same_origin_request  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops import _DashboardHandlerOps  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops_config import _DashboardHandlerConfigOps  # noqa: E402
 from shadow_clerk._daemon_dashboard_ops_meeting import _DashboardHandlerMeetingOps  # noqa: E402
@@ -181,6 +182,18 @@ def test_delete_removes_screenshots_and_attendees() -> None:
     assert h.sent["status"] == "ok" and not os.path.exists(shot) and not os.path.exists(attendees)
 
 
+def test_emptying_a_recording_meeting_keeps_its_attendees(monkeypatch, tmp_path) -> None:
+    session = tmp_path / "session"
+    session.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(ops_mod, "SESSION_FILE", str(session))
+    f = "transcript-202610091000@acme.txt"
+    _write(f, "--- 会議開始 2026-10-09 10:00 ---\n")
+    attendees = _write("transcript-202610091000@acme.attendees.json", "{}")
+    h = _H({}, _Rec(active=f))
+    assert os.path.basename(attendees) not in h._check_and_cleanup_empty_transcript(_p(f))
+    assert os.path.exists(attendees) and os.path.exists(_p(f))
+
+
 def test_merge_to_daily_keeps_screenshots() -> None:
     shot = _with_shot(ADHOC)  # 名前なし会議と日次は同じフォルダ
     h = _H({"file": ADHOC})
@@ -212,3 +225,20 @@ def test_broken_config_is_not_overwritten(monkeypatch: pytest.MonkeyPatch) -> No
     ("evil.example:8765", False), ("localhost.evil.example:8765", False)])
 def test_dns_rebinding_host_is_rejected(host: str, ok: bool) -> None:
     assert is_same_origin_request({"Origin": f"http://{host}", "Host": host, "Sec-Fetch-Site": "same-origin"}) is ok
+
+
+@pytest.mark.parametrize("host,served", [("localhost:8765", True), ("127.0.0.1:8765", True), ("evil.example:8765", False), (None, True)])
+def test_reads_from_a_rebound_host_are_rejected(host: str | None, served: bool) -> None:
+    class _Get(_DashboardHandlerBase):
+        def __init__(self) -> None:
+            self.path, self.headers = "/", {"Host": host} if host else {}
+            self.codes: list[int] = []
+
+        def send_error(self, code: int, *_a: object) -> None:
+            self.codes.append(code)
+
+        def _serve_html(self, _html: str) -> None:
+            self.codes.append(200)
+    g = _Get()
+    g.do_GET()
+    assert g.codes == [200 if served else 403]

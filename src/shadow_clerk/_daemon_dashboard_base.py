@@ -186,6 +186,11 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
         pass  # suppress default request logging
 
     def do_GET(self) -> None:
+        # 読み取りは Origin が付かないので Host だけで見る（DNS リバインディングで文字起こしや設定を読ませない）
+        if (host := self.headers.get("Host")) and not _is_own_host(host):
+            logger.warning("GET を拒否 (host=%s)", host)
+            self.send_error(403)
+            return
         path = urlparse(self.path).path
         if path == "/":
             self._serve_html(_NEXT_HTML_TEMPLATE)
@@ -494,7 +499,7 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
             info["has_advice"] = tn.advice_filename in all_files
             info["has_analysis"] = tn.analysis_filename in all_files
             # 削除確認モーダル用: 実際に一緒に削除される関連ファイル一覧
-            info["related"] = self._related_file_names(
+            info["related"] = self._files_deleted_with(
                 paths[f], tn, all_files)
             file_info[f] = info
             if tn.meeting_group is not None:
