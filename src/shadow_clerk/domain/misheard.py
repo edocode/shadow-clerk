@@ -5,21 +5,25 @@ glossary が「訳語と読み」の表なのに対し、こちらは **transcri
 一般語が本当にその意味で使われている箇所と切り分けられるのは読み手だけで、
 置換は不可逆だから。
 
-1 行 1 対の TSV にしてあるのは、気づくたびに**追記だけで済ませる**ため。
+1 行 1 対の TSV にしてあるのは、気づくたびに**行を足すだけで済ませる**ため。
 同じ語の別表記は行を足す。
 """
 from __future__ import annotations
 import logging
 import os
+import threading
 from dataclasses import dataclass
 
+from shadow_clerk._atomic_file import atomic_write_lines
 from shadow_clerk._daemon_constants import MISHEARD_FILE
 
 logger = logging.getLogger("shadow-clerk")
 
 HEADER = "actual\theard\tnote"
 MAX_FIELD_LEN = 200
-MAX_ENTRIES = 2000
+MAX_ENTRIES = 2000  # 読み手（Claude）が毎回全部読むので増やしすぎない
+
+_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -46,60 +50,66 @@ def _clean(value: object) -> str:
     return value.replace("\t", " ").replace("\n", " ").strip()[:MAX_FIELD_LEN]
 
 
-def load(path: str = "") -> list[Misheard]:
-    """記録を読む。無ければ空。ヘッダ行と `#` 始まりは飛ばす"""
-    out: list[Misheard] = []
+def _parse(raw: str) -> Misheard | None:
+    """1 行を読む。ヘッダ行・`#` 始まり・片欠けの行は None"""
+    line = raw.rstrip("\n")
+    if not line.strip() or line.startswith("#") or line == HEADER:
+        return None
+    cols = [_clean(c) for c in line.split("\t")] + ["", ""]
+    return Misheard(*cols[:3]) if cols[0] and cols[1] else None
+
+
+def _read_lines(path: str) -> list[str]:
     try:
-        with open(path or MISHEARD_FILE, "r", encoding="utf-8") as f:
-            for raw in f:
-                line = raw.rstrip("\n")
-                if not line.strip() or line.startswith("#") or line == HEADER:
-                    continue
-                cols = line.split("\t")
-                actual, heard = _clean(cols[0]), _clean(cols[1] if len(cols) > 1 else "")
-                if not actual or not heard:
-                    continue
-                out.append(Misheard(actual, heard,
-                                    _clean(cols[2] if len(cols) > 2 else "")))
-                if len(out) >= MAX_ENTRIES:
-                    break
+        with open(path, encoding="utf-8") as f:
+            return f.readlines()
+    except FileNotFoundError:
+        return []
+
+
+def load(path: str = "") -> list[Misheard]:
+    """記録を読む。無ければ空。手で上限より増やしたファイルは新しいほうを返す"""
+    try:
+        return [e for raw in _read_lines(path or MISHEARD_FILE) if (e := _parse(raw))][-MAX_ENTRIES:]
     except OSError:
         return []
-    return out
 
 
 def append(entries: object, path: str = "") -> list[Misheard]:
     """まだ無い対だけを足して、追加できたものを返す
 
     スキルが会議中に呼ぶので、**既にある対は黙って捨てる**。同じ崩れは何度も
-    現れるため、これが無いと同じ行が積み上がる。
+    現れるため、これが無いと同じ行が積み上がる。上限を超えたら古い対から落とす
+    （新しい対を捨てると、満杯になってからの観測がどこにも残らない）。
     """
     target = path or MISHEARD_FILE
-    existing = load(target)
-    known = {e.key for e in existing}
-    added: list[Misheard] = []
-    for item in entries if isinstance(entries, list) else []:
-        if not isinstance(item, dict):
-            continue
-        e = Misheard(_clean(item.get("actual")), _clean(item.get("heard")),
-                     _clean(item.get("note")))
-        if not e.actual or not e.heard or e.key in known:
-            continue
-        if len(existing) + len(added) >= MAX_ENTRIES:
-            break
-        known.add(e.key)
-        added.append(e)
-    if not added:
-        return []
-    try:
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        new_file = not os.path.exists(target) or os.path.getsize(target) == 0
-        with open(target, "a", encoding="utf-8") as f:
-            if new_file:
-                f.write(HEADER + "\n")
-            for e in added:
-                f.write(e.to_row() + "\n")
-    except OSError as err:
-        logger.error("misheard の追記に失敗: %s", err)
-        return []
+    with _lock:
+        try:
+            lines = _read_lines(target)
+            known = {e.key for raw in lines if (e := _parse(raw))}
+            added: list[Misheard] = []
+            for item in entries if isinstance(entries, list) else []:
+                if not isinstance(item, dict):
+                    continue
+                e = Misheard(_clean(item.get("actual")), _clean(item.get("heard")),
+                             _clean(item.get("note")))
+                if not e.actual or not e.heard or e.key in known:
+                    continue
+                known.add(e.key)
+                added.append(e)
+            if not added:
+                return []
+            added = added[-MAX_ENTRIES:]
+            if lines and not lines[-1].endswith("\n"):
+                lines[-1] += "\n"
+            stored = [i for i, raw in enumerate(lines) if _parse(raw)]
+            old = set(stored[:max(len(stored) + len(added) - MAX_ENTRIES, 0)])
+            kept = [raw for i, raw in enumerate(lines) if i not in old] or [HEADER + "\n"]
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            atomic_write_lines(target, kept + [e.to_row() + "\n" for e in added], prefix=".misheard-")
+        except (OSError, UnicodeDecodeError) as err:
+            logger.error("misheard の追記に失敗: %s", err)
+            return []
+    if old:
+        logger.info("misheard が上限 %d 件に達したので、古い対を %d 件落としました", MAX_ENTRIES, len(old))
     return added

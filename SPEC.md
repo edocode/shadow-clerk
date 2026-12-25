@@ -656,7 +656,7 @@ AI アシスタントは会議のフォルダで起動し、`TranscriptLayout.re
 | `.clerk_session` | アクティブな会議セッションのファイルパス |
 | `.clerk_command` | clerk-daemon へのコマンド（一時ファイル） |
 | `.transcript_offset` | 議事録生成用のバイトオフセット（グローバル） |
-| `misheard.tsv` | 聞き間違い候補（`実際 / 観測 / 備考` の TSV）。スキルが追記する |
+| `misheard.tsv` | 聞き間違い候補（`実際 / 観測 / 備考` の TSV）。スキルが追記する。2000 件を超えたら古い対から落とす |
 | `forbid-ai-analyze.txt` | AI 分析の対象外にする話題（空・不在なら制限なし） |
 | `<transcript>.translate_offset` | 翻訳用のバイトオフセット（ファイルごと） |
 | `config.yaml` | 設定ファイル |
