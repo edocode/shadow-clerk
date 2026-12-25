@@ -506,7 +506,8 @@ mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -p 8765:8765 \
+  --network host \
+  -v /etc/localtime:/etc/localtime:ro \
   -v "$HOME/.local/share/shadow-clerk:/data" \
   -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
@@ -514,7 +515,9 @@ docker run --rm \
   shadow-clerk
 ```
 
-The dashboard is at <http://localhost:8765>. It shares the data directory (settings, transcripts, translations,
+The dashboard is at <http://localhost:8765>, reachable from this machine only. `--network host` is needed: with a
+published port (`-p`), the dashboard opens but refuses every action. The `/etc/localtime` mount gives the container your
+time zone. The container shares the data directory (settings, transcripts, translations,
 minutes) and the Whisper model cache with a local install.
 
 ### docker-compose
@@ -541,7 +544,7 @@ Add the following to the `shadow-clerk` service in `docker-compose.yml`, adding 
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    command: ["--dashboard-host", "0.0.0.0", "--device", "cuda"]
+    command: ["--device", "cuda"]
 ```
 
 ## Usage

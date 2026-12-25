@@ -24,7 +24,8 @@ ENV SHADOW_CLERK_DATA_DIR=/data \
     HOME=/tmp \
     HF_HOME=/cache/huggingface
 
-EXPOSE 8765
-
+# ホストのネットワークで動かす（README の Docker）。ポートを公開する形だと、ホストからの接続が bridge の
+# アドレスに見え、localhost だけに許している操作（会議の開始・設定の保存など）が拒否される
+#
 # uv run は起動のたびに開発用の依存まで揃えに行くので、venv の実行ファイルを直接起動する
-ENTRYPOINT ["/app/.venv/bin/clerk-daemon", "--dashboard-host", "0.0.0.0"]
+ENTRYPOINT ["/app/.venv/bin/clerk-daemon"]

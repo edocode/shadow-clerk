@@ -496,7 +496,8 @@ mkdir -p ~/.local/share/shadow-clerk ~/.cache/huggingface
 docker build -t shadow-clerk .
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -p 8765:8765 \
+  --network host \
+  -v /etc/localtime:/etc/localtime:ro \
   -v "$HOME/.local/share/shadow-clerk:/data" \
   -v "$HOME/.cache/huggingface:/cache/huggingface" \
   -v /run/user/$(id -u)/pulse:/run/pulse \
@@ -504,7 +505,8 @@ docker run --rm \
   shadow-clerk
 ```
 
-ダッシュボードは <http://localhost:8765> で開けます。データディレクトリ（設定・文字起こし・翻訳・議事録）と Whisper の
+ダッシュボードは <http://localhost:8765> で、このマシンからだけ開けます。`--network host` は必要です。ポートの公開（`-p`）では、
+画面は開けても操作がすべて拒否されます。`/etc/localtime` のマウントは、コンテナの時刻をホストのタイムゾーンに合わせます。データディレクトリ（設定・文字起こし・翻訳・議事録）と Whisper の
 モデルのキャッシュは、ローカルインストールと共有します。
 
 ### docker-compose
@@ -531,7 +533,7 @@ docker compose up        # 初回はビルドに数分かかります
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    command: ["--dashboard-host", "0.0.0.0", "--device", "cuda"]
+    command: ["--device", "cuda"]
 ```
 
 ## 使い方
