@@ -386,8 +386,8 @@ async function nxOpenRelabel(){
     :d.active?I18N['dash.speakers_active']:d.translating?I18N['dash.speakers_translating']:'';
   nxEl('nxSpkOk').disabled=!n||!nxRl.prov&&!!(d.active||d.translating);
 }
-/* 相手? と 相手 と 自分 は話者名では付けられないので、「この話者の行を全部」でも行単位で送る（現行 _rlLoose と同じ） */
-const nxLooseLbl=l=>l==='相手?'||l==='相手'||l==='自分';
+/* 相手? と 相手 と 自分 と「A or B?」は話者名では付けられないので、「この話者の行を全部」でも行単位で送る（現行 _rlLoose と同じ） */
+const nxLooseLbl=l=>l==='相手?'||l==='相手'||l==='自分'||/^.+ or .+\?$/.test(l);
 function nxRlLabels(items){return [...new Set(items.map(i=>i.label).filter(l=>!nxLooseLbl(l)))];}
 /* 範囲は現行 updateRlTarget・サーバーの range_targets と同じ: 自分の行は、端のどちらかが自分の行のときだけ */
 function nxRlTarget(){
@@ -413,11 +413,13 @@ async function nxSaveRelabel(){
   try{
     if(nxEl('nxSpkScopeLabel').checked){
       const mapping={};for(const l of nxRlLabels(items))mapping[l]=name?{...e}:'';  // 仮登録の取り消しは ""
-      d=await nxApi('/api/speakers/assign',{file,mapping});
+      // assign は「A or B?」の候補も書き換え、選んだ行のラベルが変わるので、行単位を先に送る
       const loose=items.filter(i=>nxLooseLbl(i.label));
-      if(d.status==='ok'&&loose.length){
-        const d2=await nxApi('/api/speakers/assign-lines',{file,lines:loose,...e});
-        d={...d2,message:[d.message,d2.message].filter(Boolean).join(' '),has_summary:d.has_summary||d2.has_summary};
+      if(loose.length)d=await nxApi('/api/speakers/assign-lines',{file,lines:loose,...e});
+      if(!d||d.status==='ok'){
+        const d1=d||{};
+        d=await nxApi('/api/speakers/assign',{file,mapping});
+        d={...d,message:[d1.message,d.message].filter(Boolean).join(' '),has_summary:d1.has_summary||d.has_summary};
       }
     }else d=await nxApi('/api/speakers/assign-lines',{file,lines:items,...e,...(nxEl('nxSpkScopeRange').checked?{scope:'range'}:{})});
   }catch(err){d=null;}

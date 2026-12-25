@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from shadow_clerk.domain.voiceprint import (
-    PersonName, SampleStatus, VoiceEntry, VoiceSample, decode_embedding, encode_embedding,
+    PersonName, SampleStatus, VoiceEntry, VoiceSample, decode_embedding, encode_embedding, mixed_label, mixed_parts,
+    replace_mixed_part, tentative_name,
 )
 
 
@@ -36,7 +37,7 @@ def test_person_name_is_hashable_and_equal_by_value() -> None:
 
 
 @pytest.mark.parametrize("bad", ["", "   ", "[太郎]", "太]郎", "自分", "相手", "相手A", "相手方",
-                                 "Claude", "a\nb", "x" * 51, "bob?", " bob? "])
+                                 "Claude", "a\nb", "x" * 51, "bob?", " bob? ", "alice or bob"])
 def test_person_name_rejects(bad: str) -> None:
     with pytest.raises(ValueError):
         PersonName(bad)
@@ -90,3 +91,47 @@ def test_voice_sample_status_roundtrip() -> None:
 def test_voice_sample_unknown_status_falls_back_to_normal() -> None:
     d = {**VoiceSample(_vec(1), "t", "src").to_dict(), "status": "bogus"}
     assert VoiceSample.from_dict(d).status is SampleStatus.NORMAL
+
+
+def test_mixed_label_roundtrip() -> None:
+    assert mixed_label("alice?", "相手B") == "alice or 相手B?"
+    assert mixed_parts("alice or 相手B?") == ("alice", "相手B")
+
+
+@pytest.mark.parametrize("label", ["alice?", "alice or bob", "相手?", " or bob?", "alice or ?", "a or b or c?"])
+def test_not_a_mixed_label(label: str) -> None:
+    assert mixed_parts(label) is None
+
+
+def test_mixed_label_is_not_a_tentative_name() -> None:
+    assert tentative_name("alice or bob?") is None
+    assert tentative_name("alice?") == "alice"
+
+
+def test_replace_mixed_part() -> None:
+    assert replace_mixed_part("相手A or 相手B?", "相手B", "bob") == "相手A or bob?"
+    assert replace_mixed_part("alice or 相手B?", "alice?", "bob") == "bob or 相手B?"
+    assert replace_mixed_part("alice or alice?", "alice", "相手A") == "相手A or alice?"
+    assert replace_mixed_part("相手A or 相手B?", "相手C", "bob") is None
+    assert replace_mixed_part("相手A", "相手A", "bob") is None
+
+
+def test_voice_entry_sample_and_mixed() -> None:
+    e = VoiceEntry("2026-10-09 10:00:00", "相手A or 相手B?", _vec(1), 5.0, cluster="相手A", sample=False,
+                   mixed=("相手A", "相手B"))
+    back = VoiceEntry.parse(e.to_json_line())
+    assert back is not None and back.sample is False and back.mixed == ("相手A", "相手B")
+
+
+def test_voice_entry_without_sample_is_a_sample() -> None:
+    plain = VoiceEntry("2026-10-09 10:00:00", "相手A", _vec(1)).to_json_line()
+    assert "sample" not in plain and "mixed" not in plain
+    old = VoiceEntry.parse(plain)
+    assert old is not None and old.sample is True and old.mixed is None
+
+
+@pytest.mark.parametrize("bad", ['"相手A"', '["相手A"]', "[1, 2]", "null"])
+def test_voice_entry_broken_mixed_is_ignored(bad: str) -> None:
+    line = VoiceEntry("2026-10-09 10:00:00", "相手A", _vec(1)).to_json_line().rstrip()[:-1] + f', "mixed": {bad}}}'
+    back = VoiceEntry.parse(line)
+    assert back is not None and back.mixed is None

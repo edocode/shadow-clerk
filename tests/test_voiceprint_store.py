@@ -334,3 +334,11 @@ def test_candidate_pools_log_dropped_once_and_read_only(store, caplog: pytest.Lo
     assert pools["太郎"].shape == (1, 256)
     assert len([r for r in caplog.records if "太郎" in r.getMessage()]) == 1, caplog.records
     assert not pools["太郎"].flags.writeable
+
+
+def test_store_with_or_name_still_loads(store) -> None:
+    """「 or 」を含む名前を付けられた頃に保存したストアも読める"""
+    with open(store.path, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "people": {"alice or bob": {"samples": [_sample(1).to_dict()]}}}, f)
+    assert store.people() == {"alice or bob": 1}
+    assert list(store.candidate_pools()) == ["alice or bob"]

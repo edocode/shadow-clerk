@@ -342,7 +342,8 @@ spell_check_model: mbyhphat/t5-japanese-typo-correction  # デフォルト
 ```yaml
 # config.yaml（ダッシュボードの設定モーダル「文字起こし」でも変更可）
 speaker_diarization: true   # 既定 false
-diarization_threshold: 0.70 # コサイン類似度（既定 0.70）
+diarization_threshold: 0.50 # 既存のラベルを付ける類似度（既定 0.50）
+diarization_sample_threshold: 0.60 # その発話を声の見本にもする類似度（既定 0.60）
 diarization_min_sec: 1.0    # 識別する発話の最短秒数（既定 1.0）
 ```
 
@@ -350,6 +351,8 @@ wespeaker ResNet34 の ONNX モデルは初回利用時にデータディレク�
 
 - 相手側（モニター）の発話に `[相手A]`、`[相手B]`… のラベルが付く。`[相手?]` は発話が短すぎる（`diarization_min_sec` 未満）か、識別できなかったことを表す。自分のマイクにはラベルを付けない。
 - `diarization_threshold`: 下げると同じ人が複数のラベルに分かれにくくなるが、別の人が同じラベルにまとまりやすくなる。実際の会議では 0.50〜0.65 程度が必要になることが多い。
+- `diarization_sample_threshold`: これ未満の一致はラベルだけ付け、会議内でも登録済みの声紋でも声の見本にしない。2 人の声が混ざった発話が、2 人を 1 つのラベルにつなげるのを防ぐ。`diarization_threshold` より低ければ、そちらの値を使う。
+- `[alice or 相手B?]` は、別々の 2 人に似た 4 秒以上の発話。どちらか、または両方の声が入っている。声の見本にはしない。行を選ぶと話者を付けられる。
 - ラベルは transcript ファイルごとに一意。出力先のファイルが変わると会議内のクラスタを捨て、そのファイルに既にある最大番号の続きから振る。
 
 ##### 話者の名前付けと声紋

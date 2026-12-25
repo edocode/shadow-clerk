@@ -11,13 +11,16 @@ import math
 import os
 import re
 import threading
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from shadow_clerk import DATA_DIR
 from shadow_clerk._daemon_config import load_config
-from shadow_clerk._daemon_constants import DEFAULT_CONFIG
+from shadow_clerk._daemon_constants import (
+    DEFAULT_CONFIG, MIXED_MAX_GAP, MIXED_MIN_SAMPLES, MIXED_MIN_SEC, MIXED_SAME_PERSON, MIXED_SECOND_MIN,
+)
 from shadow_clerk._daemon_voice_sidecar import read_voices
 from shadow_clerk.domain.transcript_line import TranscriptLine
 
@@ -28,6 +31,7 @@ _ONNX_FILENAME = "voxceleb_resnet34_LM.onnx"
 EMBEDDING_MODEL = f"{_WESPEAKER_REPO}/{_ONNX_FILENAME}"  # 声紋の書き出しに記録し、違うモデルの声紋は取り込まない
 _CACHE_DIR = os.path.join(DATA_DIR, "wespeaker_cache")
 _SIMILARITY_THRESHOLD_DEFAULT = DEFAULT_CONFIG["diarization_threshold"]
+_SAMPLE_THRESHOLD_DEFAULT = DEFAULT_CONFIG["diarization_sample_threshold"]
 _MIN_SEGMENT_SEC = DEFAULT_CONFIG["diarization_min_sec"]
 _MAX_EMBEDDINGS_PER_SPEAKER = 20
 _SAMPLE_RATE = 16000
@@ -145,6 +149,17 @@ def max_label_index(transcript_path: str) -> int:
     return max((i for label in labels if (i := label_index(label)) is not None), default=0)
 
 
+@dataclass(frozen=True, eq=False)
+class Identification:
+    """1 発話の判定。label は最も似た会議内ラベル、sample は会議内の見本にしたか、
+    second は 2 人に似ているときの 2 番目の会議内ラベル（どちらの見本にもしない）"""
+
+    label: str
+    embedding: np.ndarray
+    sample: bool = True
+    second: str | None = None
+
+
 class SpeakerDiarizer:
     """wespeaker ONNX による話者分離エンジン（セッションスコープ）。
 
@@ -216,6 +231,33 @@ class SpeakerDiarizer:
     def _threshold(self) -> float:
         return float(load_config().get("diarization_threshold", _SIMILARITY_THRESHOLD_DEFAULT))
 
+    def _sample_threshold(self) -> float:
+        """見本にする類似度。diarization_threshold を高くしている人では、その値まで上げる"""
+        return max(self._threshold(),
+                   float(load_config().get("diarization_sample_threshold", _SAMPLE_THRESHOLD_DEFAULT)))
+
+    def _two_people(self, emb: np.ndarray, duration: float, best: str) -> tuple[str, str] | None:
+        """別々の 2 人に似た発話なら、似ている順の会議内ラベル。session_lock の中で呼ぶ。
+
+        最も似たクラスタ best が 2 人のどちらでもなければ、見本がまだ少ない別の人の声なので None
+        """
+        if duration < MIXED_MIN_SEC:
+            return None
+        centroids = {label: np.mean(pool, axis=0) for label, pool in self._session_speakers.items()
+                     if len(pool) >= MIXED_MIN_SAMPLES}
+        ranked = sorted(((_cosine_similarity(emb, c), label) for label, c in centroids.items()), reverse=True)
+        for score, label in ranked[1:]:
+            top_score, top = ranked[0]
+            if score < MIXED_SECOND_MIN or top_score - score >= MIXED_MAX_GAP:
+                break
+            if _cosine_similarity(centroids[top], centroids[label]) < MIXED_SAME_PERSON:
+                own = np.mean(self._session_speakers[best], axis=0)
+                # 2 人のどちらかが割れてできたクラスタなら、その人とみなす
+                same = best in (top, label) or any(
+                    _cosine_similarity(own, centroids[x]) >= MIXED_SAME_PERSON for x in (top, label))
+                return (top, label) if same else None
+        return None
+
     def _best_match(self, emb: np.ndarray,
                     pool: dict[str, list[np.ndarray]]) -> tuple[str | None, float]:
         best_name: str | None = None
@@ -250,8 +292,8 @@ class SpeakerDiarizer:
         with self._session_lock:
             return [e.copy() for e in self._session_speakers.get(label, [])]
 
-    def identify_speaker(self, audio: np.ndarray) -> tuple[str, np.ndarray] | None:
-        """音声セグメントから (会議内ラベル, 埋め込み) を返す。分離不能・短すぎる場合は None。"""
+    def identify_speaker(self, audio: np.ndarray) -> Identification | None:
+        """音声セグメントから会議内ラベルと埋め込みを返す。分離不能・短すぎる場合は None。"""
         duration = len(audio) / _SAMPLE_RATE
         min_sec = self._min_sec()
         if duration < min_sec:
@@ -262,20 +304,24 @@ class SpeakerDiarizer:
         if emb is None:
             return None
 
-        thr = self._threshold()
+        thr, sample_thr = self._threshold(), self._sample_threshold()
         with self._session_lock:
             label, score = self._best_match(emb, self._session_speakers)
             if label and score >= thr:
-                pool = self._session_speakers[label]
-                pool.append(emb)
-                if len(pool) > _MAX_EMBEDDINGS_PER_SPEAKER:
-                    self._session_speakers[label] = pool[-_MAX_EMBEDDINGS_PER_SPEAKER:]
-                logger.info("話者分離: %s (類似度 %.3f, 閾値 %.2f)", label, score, thr)
-                return label, emb
+                if two := self._two_people(emb, duration, label):
+                    logger.info("話者分離: %s と %s の両方に似ている", *two)
+                    return Identification(two[0], emb, sample=False, second=two[1])
+                if sample := score >= sample_thr:
+                    pool = self._session_speakers[label]
+                    pool.append(emb)
+                    if len(pool) > _MAX_EMBEDDINGS_PER_SPEAKER:
+                        self._session_speakers[label] = pool[-_MAX_EMBEDDINGS_PER_SPEAKER:]
+                logger.info("話者分離: %s (類似度 %.3f, 閾値 %.2f%s)", label, score, thr, "" if sample else "、見本にしない")
+                return Identification(label, emb, sample=sample)
 
             self._next_idx += 1
             new_label = _generate_label(self._next_idx)
             self._session_speakers[new_label] = [emb]
         best_str = f"最高類似度 {label}:{score:.3f}" if label else "既存話者なし"
         logger.info("話者分離: 新規話者 %s (%s, 閾値 %.2f)", new_label, best_str, thr)
-        return new_label, emb
+        return Identification(new_label, emb)

@@ -13,6 +13,7 @@ from shadow_clerk.domain.speaker import Speaker
 
 _MAX_NAME_LEN = 50
 TENTATIVE_MARK = "?"  # 声紋の照合で自信が足りない名前に付ける印（「alice?」）。名前として断定しない
+MIXED_SEPARATOR = " or "  # 2 人に似ていて決められない行のラベル（「alice or bob?」）の区切り
 
 
 def encode_embedding(embedding: np.ndarray) -> str:
@@ -41,7 +42,7 @@ class PersonName:
 
     `相手` で始まる名前は未命名の会議内ラベルと区別できなくなり、
     `自分` / `Claude` は既存の Speaker と衝突するので受け付けない。
-    `?` で終わる名前は未確定の印（`alice?`）と区別できなくなるので受け付けない。
+    `?` で終わる名前は未確定の印（`alice?`）と、` or ` を含む名前は `alice or bob?` と区別できなくなるので受け付けない。
     """
 
     value: str
@@ -58,6 +59,8 @@ class PersonName:
             raise ValueError("既存の話者ラベルと紛らわしい名前")
         if v.endswith(TENTATIVE_MARK):
             raise ValueError("未確定の印で終わる名前")
+        if MIXED_SEPARATOR in v:
+            raise ValueError("2 人の候補の区切りを含む名前")
         object.__setattr__(self, "value", v)
 
 
@@ -69,6 +72,27 @@ def tentative_name(label: str) -> str | None:
         return PersonName(label[:-len(TENTATIVE_MARK)]).value
     except ValueError:
         return None
+
+
+def mixed_label(first: str, second: str) -> str:
+    """2 人に似た行のラベル。「alice?」のような候補の印は外し、最後に 1 つだけ付ける"""
+    return MIXED_SEPARATOR.join(x.removesuffix(TENTATIVE_MARK) for x in (first, second)) + TENTATIVE_MARK
+
+
+def mixed_parts(label: str) -> tuple[str, str] | None:
+    """「alice or 相手B?」なら (alice, 相手B)。その形でなければ None"""
+    if not label.endswith(TENTATIVE_MARK):
+        return None
+    parts = label.removesuffix(TENTATIVE_MARK).split(MIXED_SEPARATOR)
+    return (parts[0], parts[1]) if len(parts) == 2 and all(p.strip() for p in parts) else None
+
+
+def replace_mixed_part(label: str, old: str, new: str) -> str | None:
+    """候補のうち最初の old を new にしたラベル。2 人の候補のラベルでない、old が候補に無ければ None"""
+    parts, old = mixed_parts(label), old.removesuffix(TENTATIVE_MARK)
+    if parts is None or old not in parts:
+        return None
+    return mixed_label(new, parts[1]) if parts[0] == old else mixed_label(parts[0], new)
 
 
 class SampleStatus(str, Enum):
@@ -127,7 +151,8 @@ class VoiceSample:
 class VoiceEntry:
     """voices サイドカーの1行: transcript に書いたラベルと、その発話の埋め込み・発話秒数。
 
-    cluster は話者分離が付けた会議内ラベル（相手A 等）、auto は声紋照合で名前を付けたとき true
+    cluster は話者分離が付けた会議内ラベル（相手A 等）、auto は声紋照合で名前を付けたとき true。
+    sample が false の行（弱い一致・2 人に似た行）は声紋に登録しない。mixed は 2 人に似た行の会議内ラベル
     """
 
     timestamp: str
@@ -137,6 +162,8 @@ class VoiceEntry:
     no_enroll: bool = False
     cluster: str | None = None
     auto: bool = False
+    sample: bool = True
+    mixed: tuple[str, str] | None = None
 
     def to_json_line(self) -> str:
         d: dict = {"ts": self.timestamp, "label": self.label, "emb": encode_embedding(self.embedding)}
@@ -148,6 +175,10 @@ class VoiceEntry:
             d["cluster"] = self.cluster
         if self.auto:
             d["auto"] = True
+        if not self.sample:
+            d["sample"] = False
+        if self.mixed is not None:
+            d["mixed"] = list(self.mixed)
         return json.dumps(d, ensure_ascii=False) + "\n"
 
     @classmethod
@@ -155,9 +186,12 @@ class VoiceEntry:
         """1行をパースする。書きかけ・壊れた行は None"""
         try:
             d = json.loads(line)
-            dur, cluster = d.get("dur"), d.get("cluster")
+            dur, cluster, mixed = d.get("dur"), d.get("cluster"), d.get("mixed")
             return cls(str(d["ts"]), str(d["label"]), decode_embedding(d["emb"]),
                        None if dur is None else float(dur), d.get("noenroll") is True,
-                       cluster if isinstance(cluster, str) else None, d.get("auto") is True)
+                       cluster if isinstance(cluster, str) else None, d.get("auto") is True,
+                       d.get("sample") is not False,
+                       (mixed[0], mixed[1]) if isinstance(mixed, list) and len(mixed) == 2
+                       and all(isinstance(x, str) for x in mixed) else None)
         except (json.JSONDecodeError, KeyError, TypeError, ValueError, AttributeError):
             return None

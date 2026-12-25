@@ -17,7 +17,7 @@ from shadow_clerk._daemon_naming_history import NamingHistoryError, append_histo
 from shadow_clerk._daemon_speaker_naming import (
     Decision, decide_assignment, line_target_picker, parse_assignment, range_targets, relabel_lines_where,
     relabelable_keys,
-    remap_offset, summarize_labels,
+    remap_offset, rename_label, summarize_labels,
 )
 from shadow_clerk._daemon_speaker_names import SpeakerNameBook, SpeakerNameBookError
 from shadow_clerk._daemon_voice_sidecar import (
@@ -32,7 +32,9 @@ from shadow_clerk.domain.provisional_naming import ProvisionalNaming
 from shadow_clerk.domain.transcript_line import TranscriptLine
 from shadow_clerk.domain.speaker import Speaker
 from shadow_clerk.domain.speaker_group import GroupName, SpeakerEntry
-from shadow_clerk.domain.voiceprint import PersonName, VoiceEntry, VoiceSample, tentative_name
+from shadow_clerk.domain.voiceprint import (
+    TENTATIVE_MARK, PersonName, VoiceEntry, VoiceSample, mixed_parts, replace_mixed_part, tentative_name,
+)
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -166,8 +168,8 @@ class _DashboardHandlerSpeakerOps:
         samples: dict[str, int] = defaultdict(int)
         autos: dict[str, int] = defaultdict(int)  # 会議中の識別で付いた、まだ確認されていない行
         for v in read_voices(t_path):
-            samples[v.label] += 1
-            autos[v.label] += v.auto
+            samples[v.label] += v.sample  # 見本にしない行は、名前を付けても声紋に足さない
+            autos[v.label] += v.auto and v.sample
         try:
             registered = list(VoiceprintStore().people())
         except VoiceprintStoreError:
@@ -200,7 +202,7 @@ class _DashboardHandlerSpeakerOps:
             if active and (tn := TranscriptName.parse(os.path.basename(t_path))) and tn.is_meeting_file else None,
             "enrollment": bool(load_config().get("speaker_enrollment", False)),
             "history": [{"id": r.id, "at": r.at, "label": r.label, "name": r.name, "person": r.person,
-                         "lines": len(r.lines), "added": len(r.added), "undone": r.undone}
+                         "lines": len(r.lines) + len(r.mixed), "added": len(r.added), "undone": r.undone}
                         for r in reversed(history)],
             **({"history_error": True} if history_error else {}),
         })
@@ -276,11 +278,11 @@ class _DashboardHandlerSpeakerOps:
             if outcome is None:
                 self._speaker_error("dash.voiceprint_store_error")
                 return
+            names = {label: name.value for label, name in mapping.items()}
             try:
                 renamed = self._apply_relabel(
-                    t_path, lines,
-                    lambda tl: mapping[tl.speaker_label].value if tl.speaker_label in mapping else None,
-                    lambda e: mapping[e.label].value if e.label in mapping else None) if mapping else 0
+                    t_path, lines, lambda tl: rename_label(tl.speaker_label, names) if tl.speaker_label else None,
+                    lambda e: rename_label(e.label, names)) if mapping else 0
             except OSError as e:
                 logger.error("名前を書き込めない: %s", e)
                 self._speaker_error("dash.speakers_write_error")
@@ -297,9 +299,12 @@ class _DashboardHandlerSpeakerOps:
                                + ([t("dash.speakers_auto_not_cleared")] if clear_failed else []))
             # 確認は行を書き換えないので lines は空。取り消すと足した声紋が外れ、識別で付いた印が戻る
             relabeled = {label: [p.timestamp for p in parsed_lines if p.speaker_label == label] for label in mapping}
+            mixed = {label: [p.timestamp for p in parsed_lines if p.speaker_label
+                             and label.removesuffix(TENTATIVE_MARK) in (mixed_parts(p.speaker_label) or ())]
+                     for label in mapping}
             records = [NamingRecord.new(label, decided[label].name.value, decided[label].person, relabeled.get(label, []),
                                         outcome.added.get(label, []), outcome.removed.get(label, []),
-                                        auto_rows.get(label, []))
+                                        auto_rows.get(label, []), mixed.get(label, []))
                        for label in [*mapping, *sorted(confirmed)]]
             try:  # 名前付け自体は済んでいる。履歴だけ残せなくても成功として返す
                 if not append_history(t_path, records):
@@ -409,7 +414,7 @@ class _DashboardHandlerSpeakerOps:
                 continue
             if v.label in named:
                 remove[v.label].add((source, v.timestamp))
-            if d.person and not v.no_enroll and (v.duration is None or v.duration >= min_sec):
+            if d.person and v.sample and not v.no_enroll and (v.duration is None or v.duration >= min_sec):
                 add[d.name].append(VoiceSample(v.embedding, v.timestamp, source))
                 label_of[(d.name.value, (source, v.timestamp))] = v.label
         if not add and not remove:
@@ -489,10 +494,15 @@ class _DashboardHandlerSpeakerOps:
                 self._speaker_error("dash.voiceprint_store_error")
                 return
             lines = self._read_lines(t_path)
-            targets = set(rec.lines)
+            targets, mixed = set(rec.lines), set(rec.mixed)
+
+            def old_label(ts: str, label: str) -> str | None:
+                if label == rec.name:
+                    return rec.label if ts in targets else None
+                return replace_mixed_part(label, rec.name, rec.label) if ts in mixed else None
 
             def pick_line(tl: TranscriptLine) -> str | None:
-                return rec.label if tl.timestamp in targets and tl.speaker_label == rec.name else None
+                return old_label(tl.timestamp, tl.speaker_label) if tl.speaker_label else None
             reverted = {p.timestamp for ln in lines if (p := TranscriptLine.parse(ln)) and pick_line(p)}
             source = os.path.basename(t_path)
             # 名簿にもストアにもいない＝削除ボタンで消された人、noenroll＝塊の「消す」で消したサンプル。
@@ -513,7 +523,7 @@ class _DashboardHandlerSpeakerOps:
             try:
                 restored = self._apply_relabel(
                     t_path, lines, pick_line,
-                    lambda e: rec.label if e.timestamp in targets and e.label == rec.name else None) if reverted else 0
+                    lambda e: old_label(e.timestamp, e.label)) if reverted else 0
                 # 印を戻さないと、後のグループ変更などで確認していない行が声紋に足されてしまう
                 if rec.auto_cleared:
                     set_auto(t_path, rec.label, set(rec.auto_cleared))

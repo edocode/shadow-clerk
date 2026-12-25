@@ -8,7 +8,7 @@ from shadow_clerk._daemon_speaker_diarization import label_index
 from shadow_clerk.domain.speaker import Speaker
 from shadow_clerk.domain.speaker_group import GroupName, SpeakerEntry
 from shadow_clerk.domain.transcript_line import TranscriptLine
-from shadow_clerk.domain.voiceprint import PersonName, tentative_name
+from shadow_clerk.domain.voiceprint import TENTATIVE_MARK, PersonName, mixed_label, mixed_parts, tentative_name
 
 
 _UNASSIGNED = frozenset({"相手?", Speaker.OTHER.value})
@@ -32,13 +32,13 @@ class LabelSummary:
 
 
 def summarize_labels(lines: list[str]) -> list[LabelSummary]:
-    """名前付けの対象ラベルを返す。相手A 等を番号順、続けて付け済みの人名を名前順（相手? と 相手 は除く）"""
+    """名前付けの対象ラベルを返す。相手A 等を番号順、続けて付け済みの人名を名前順（相手? と 相手 と「A or B?」は除く）"""
     counts: dict[str, int] = {}
     longest: dict[str, str] = {}
     for line in lines:
         tl = TranscriptLine.parse(line)
         if (tl is None or tl.speaker != Speaker.OTHER or not tl.speaker_label
-                or tl.speaker_label in _UNASSIGNED):
+                or tl.speaker_label in _UNASSIGNED or mixed_parts(tl.speaker_label)):
             continue
         label = tl.speaker_label
         counts[label] = counts.get(label, 0) + 1
@@ -46,6 +46,17 @@ def summarize_labels(lines: list[str]) -> list[LabelSummary]:
             longest[label] = tl.text
     order = sorted(counts, key=lambda lb: (label_index(lb) is None, label_index(lb) or 0, lb))
     return [LabelSummary(lb, counts[lb], longest[lb], label_index(lb) is None) for lb in order]
+
+
+def rename_label(label: str, names: dict[str, str]) -> str | None:
+    """names（今のラベル → 新しい名前）を当てたラベル。「A or B?」は候補をそれぞれ替える。変わらなければ None"""
+    if label in names:
+        return names[label]
+    if (parts := mixed_parts(label)) is None:
+        return None
+    by_part = {k.removesuffix(TENTATIVE_MARK): v for k, v in names.items()}
+    new = mixed_label(*(by_part.get(p, p) for p in parts))
+    return new if new != label else None
 
 
 def relabel_lines_where(lines: list[str], pick: Callable[[TranscriptLine], str | None]) -> tuple[list[str], int]:

@@ -14,7 +14,7 @@ import numpy as np
 
 from shadow_clerk._atomic_file import atomic_write_lines
 from shadow_clerk._transcript_name import TranscriptName
-from shadow_clerk.domain.voiceprint import VoiceEntry
+from shadow_clerk.domain.voiceprint import TENTATIVE_MARK, VoiceEntry, mixed_parts
 
 logger = logging.getLogger("shadow-clerk")
 
@@ -26,11 +26,13 @@ def voices_path(transcript_path: str) -> str | None:
 
 
 def append_voice(transcript_path: str, timestamp: str, label: str, embedding: np.ndarray,
-                 duration: float | None = None, cluster: str | None = None, auto: bool = False) -> None:
+                 duration: float | None = None, cluster: str | None = None, auto: bool = False,
+                 sample: bool = True, mixed: tuple[str, str] | None = None) -> None:
     path = voices_path(transcript_path)
     if path is None:
         return
-    line = VoiceEntry(timestamp, label, embedding, duration, cluster=cluster, auto=auto).to_json_line()
+    line = VoiceEntry(timestamp, label, embedding, duration, cluster=cluster, auto=auto,
+                      sample=sample, mixed=mixed).to_json_line()
     try:
         with open(path, "ab+") as f:
             # 書きかけで落ちた行（改行なし）に続けて書くと、新しい行まで壊れて読めなくなる
@@ -114,11 +116,12 @@ def set_auto(transcript_path: str, label: str, timestamps: set[str]) -> int:
 
 
 def voice_lines_without_label(path: str, label: str) -> list[str] | None:
-    """サイドカー（パス直指定）から label の行を除いた全行。壊れた行は残す。変化が無い・無ければ None"""
+    """サイドカー（パス直指定）から label の行（未確定の「label?」と、label が候補の「A or B?」を含む）を除いた全行。壊れた行は残す。変化が無い・無ければ None"""
     lines = _read_raw(path)
     if lines is None:
         return None
-    kept = [ln for ln in lines if (e := VoiceEntry.parse(ln)) is None or e.label != label]
+    kept = [ln for ln in lines if (e := VoiceEntry.parse(ln)) is None
+            or (e.label.removesuffix(TENTATIVE_MARK) != label and label not in (mixed_parts(e.label) or ()))]
     return kept if len(kept) != len(lines) else None
 
 

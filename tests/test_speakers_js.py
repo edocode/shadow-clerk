@@ -154,6 +154,7 @@ let groupsResp={status:'ok',names:{'太郎':'acme'},persons:{'太郎':true,'花�
   await loadSpeakerGroups();
   out.tentColor=spColor('太郎?','自分');out.unkTent=spColor('相手?','自分');
   out.notTent=[spColor('自分?','自分'),spColor('相手A?','自分'),spColor('Claude?','自分'),spColor('?','自分')];
+  out.loose=['alice or 相手B?','相手?','alice?','相手A','a or b'].map(_rlLoose);out.mixedColor=spColor('太郎 or 花子?','自分');
   out.selfColor=spColor('自分','自分');out.taroColor=spColor('太郎','自分');out.unknown=spColor('相手A','自分');
   posted.length=0;
   selected=[{dataset:{raw:'[2026-10-09 10:00:05] [相手A] 二行目'}},{dataset:{raw:'[2026-10-09 10:00:06] [自分] 自分'}}];
@@ -391,6 +392,8 @@ check("test_auto_confirm_checkbox_posts_confirm: チェックしたら confirm �
       repr((out["confirmMapping"], out["unconfirmedMapping"], out["renamedConfirm"])))
 check("test_color_for_tentative_uses_name: 名前?は名前のグループ色、相手?は色なし",
       out["tentColor"] == "#e57373" and out["unkTent"] == "", repr((out["tentColor"], out["unkTent"])))
+check("「A or B?」は行単位で付け替え、色は付けない",
+      out["loose"] == [True, True, False, False, False] and out["mixedColor"] == "", repr((out["loose"], out["mixedColor"])))
 check("test_color_mirrors_server_tentative_rule: 自分?・相手A?・Claude?・? は名前?として扱わない",
       out["notTent"] == ["", "", "", ""], repr(out["notTent"]))
 check("対象: 1 行なら「この行だけ」（既定）と「この話者の行を全部」、件数を出す",
@@ -415,11 +418,11 @@ check("対象: この話者の行を全部は assign にラベルごとの mappi
 check("対象: 3 行以上なら「選んだ行だけ」とこの話者の行を全部。相手? の行は件数に 1 行ずつ足す",
       out["sc3"] == ["MANY", True, False, True, "LINES 3"] and out["sc3Label"] == "LABEL 相手A / 相手B 5",
       repr((out["sc3"], out["sc3Label"])))
-check("対象: 相手? の選択行は assign のあと assign-lines で行単位に送り、両方のメッセージを出す", out["looseOk"] == [[
-      {"url": "/api/speakers/assign", "body": {"file": "transcript-202610091000.txt",
-                                                "mapping": {"相手A": {"name": "bob"}, "相手B": {"name": "bob"}}}},
+check("対象: 相手? の選択行は assign-lines で行単位に先に送り、続けて assign を送り、両方のメッセージを出す", out["looseOk"] == [[
       {"url": "/api/speakers/assign-lines", "body": {"file": "transcript-202610091000.txt", "name": "bob",
-                                                      "lines": [{"ts": "2026-10-09 10:00:04", "label": "相手?"}]}}],
+                                                      "lines": [{"ts": "2026-10-09 10:00:04", "label": "相手?"}]}},
+      {"url": "/api/speakers/assign", "body": {"file": "transcript-202610091000.txt",
+                                                "mapping": {"相手A": {"name": "bob"}, "相手B": {"name": "bob"}}}}],
       ["2 行に名前を付けました 2 行に名前を付けました", "STARTED"]], repr(out["looseOk"]))
 check("対象: 2 回目が失敗したら 1 回目の結果をトーストし、失敗を alert する",
       out["looseNg"] == [2, ["FIRST"], ["NG"], False], repr(out["looseNg"]))

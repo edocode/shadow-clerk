@@ -19,10 +19,11 @@ import shadow_clerk._daemon_voiceprint_clusters as cluster_mod  # noqa: E402
 import shadow_clerk._daemon_voiceprint_match as match_mod  # noqa: E402
 import shadow_clerk._daemon_voiceprint_store as store_mod  # noqa: E402
 from shadow_clerk._daemon_recorder_transcribe import _RecorderTranscribeMixin  # noqa: E402
+from shadow_clerk._daemon_speaker_diarization import Identification  # noqa: E402
 from shadow_clerk._daemon_voice_sidecar import read_voices  # noqa: E402
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore  # noqa: E402
 from shadow_clerk.domain import TranscriptLine  # noqa: E402
-from shadow_clerk.domain.voiceprint import PersonName, VoiceSample  # noqa: E402
+from shadow_clerk.domain.voiceprint import PersonName, VoiceEntry, VoiceSample  # noqa: E402
 
 D = 256
 MTG = "transcript-202610231000.txt"
@@ -39,18 +40,19 @@ def _near_alice() -> np.ndarray:
 
 
 class _Diarizer:
-    """毎回 相手A と決まった埋め込みを返す"""
+    """決まった埋め込みを返す。verdict を差し替えなければ毎回 相手A"""
 
     def __init__(self) -> None:
         self.clusters: dict[str, list[np.ndarray]] = {}
+        self.verdict = Identification("相手A", _near_alice())
 
     def bind_output(self, path: str) -> None:
         pass
 
-    def identify_speaker(self, segment: np.ndarray) -> tuple[str, np.ndarray]:
-        emb = _near_alice()
-        self.clusters.setdefault("相手A", []).append(emb)
-        return "相手A", emb
+    def identify_speaker(self, segment: np.ndarray) -> Identification:
+        if self.verdict.sample:
+            self.clusters.setdefault(self.verdict.label, []).append(self.verdict.embedding)
+        return self.verdict
 
     def cluster_embeddings(self, label: str) -> list[np.ndarray]:
         return list(self.clusters.get(label, []))
@@ -174,3 +176,44 @@ def test_match_error_falls_back_to_cluster_label(rec, monkeypatch) -> None:
     rec.say(2)
     assert rec.labels() == ["相手A", "相手A"]
     assert [(e.label, e.cluster, e.auto) for e in read_voices(rec.output_path)] == [("相手A", "相手A", False)] * 2
+
+
+def _say_mixed(rec: _Rec, a: np.ndarray, b: np.ndarray) -> VoiceEntry | None:
+    """相手A の声が a、相手B の声が b のとき、2 人に似た発話を 1 つ書く"""
+    rec.diarizer.clusters = {"相手A": [a] * 3, "相手B": [b] * 3}
+    rec.diarizer.verdict = Identification("相手A", _near_alice(), sample=False, second="相手B")
+    rec.say()
+    return next(iter(read_voices(rec.output_path)), None)
+
+
+def test_mixed_line_shows_both(rec) -> None:
+    v = _say_mixed(rec, _basis(50), _basis(51))
+    assert rec.labels() == ["相手A or 相手B?"]
+    assert v is not None and (v.label, v.cluster, v.mixed, v.sample, v.auto) == (
+        "相手A or 相手B?", "相手A", ("相手A", "相手B"), False, False)
+
+
+def test_mixed_line_shows_known_name(rec) -> None:
+    v = _say_mixed(rec, _near_alice(), _basis(51))
+    assert rec.labels() == ["alice or 相手B?"]
+    assert v is not None and (v.mixed, v.sample, v.auto) == (("相手A", "相手B"), False, True)
+
+
+def test_mixed_clusters_of_one_person(rec) -> None:
+    """1 人が 2 つのラベルに割れているだけなら、その人の行にする"""
+    v = _say_mixed(rec, _near_alice(), _basis(0))
+    assert rec.labels() == ["alice"]
+    assert v is not None and (v.label, v.mixed, v.sample, v.auto) == ("alice", None, False, True)
+
+
+def test_weak_line_keeps_plain_label(rec) -> None:
+    rec.diarizer.verdict = Identification("相手A", _near_alice(), sample=False)
+    rec.say()
+    assert rec.labels() == ["相手A"]
+    assert [(e.label, e.sample, e.mixed) for e in read_voices(rec.output_path)] == [("相手A", False, None)]
+
+
+def test_mixed_label_without_enrollment(rec, cfg) -> None:
+    cfg["speaker_enrollment"] = False
+    assert _say_mixed(rec, _near_alice(), _basis(51)) is None
+    assert rec.labels() == ["相手A or 相手B?"]

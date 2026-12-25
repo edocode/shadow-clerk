@@ -349,7 +349,8 @@ Tells the remote participants apart in the transcript. Requires the `diarization
 ```yaml
 # config.yaml (or the dashboard settings modal, Transcription section)
 speaker_diarization: true   # default false
-diarization_threshold: 0.70 # cosine similarity (default 0.70)
+diarization_threshold: 0.50 # cosine similarity needed to give an existing label (default 0.50)
+diarization_sample_threshold: 0.60 # similarity needed to also learn from the utterance (default 0.60)
 diarization_min_sec: 1.0    # shortest utterance to identify, in seconds (default 1.0)
 ```
 
@@ -357,6 +358,8 @@ The wespeaker ResNet34 ONNX model is downloaded on first use into `wespeaker_cac
 
 - Utterances from the remote (monitor) side get `[相手A]`, `[相手B]`… labels. `[相手?]` means the utterance was too short (under `diarization_min_sec`) or could not be identified. Your own microphone is not labelled.
 - `diarization_threshold`: lower values avoid splitting one person into several labels but merge different people more often. Real meetings often need about 0.50–0.65.
+- `diarization_sample_threshold`: matches below this are labelled but never used as a sample of that voice, neither within the meeting nor in the registered voiceprints. This keeps an utterance that mixes two voices from joining two people under one label. If it is lower than `diarization_threshold`, that value is used instead.
+- `[alice or 相手B?]` marks an utterance of 4 seconds or more that resembles two different speakers: either one of them, or both. It is not used as a voice sample. Select the line to assign a speaker.
 - Labels are unique per transcript file: when the output file changes, the in-meeting clusters are discarded and numbering continues from the file's highest existing label.
 
 ##### Naming speakers and voiceprints

@@ -59,7 +59,8 @@ def post(body: dict) -> dict:
 
 def test_defaults() -> None:
     check("DEFAULT_CONFIG の既定値", all(DEFAULT_CONFIG.get(k) == v for k, v in {
-        "speaker_diarization": False, "speaker_enrollment": False, "diarization_threshold": 0.70,
+        "speaker_diarization": False, "speaker_enrollment": False, "diarization_threshold": 0.50,
+        "diarization_sample_threshold": 0.60,
         "diarization_min_sec": 1.0, "voiceprint_max_samples": 200}.items()))
     from shadow_clerk._daemon_speaker_diarization import _MIN_SEGMENT_SEC, _SIMILARITY_THRESHOLD_DEFAULT
     check("モジュール定数は DEFAULT_CONFIG と同じ", (_SIMILARITY_THRESHOLD_DEFAULT, _MIN_SEGMENT_SEC)
@@ -69,15 +70,17 @@ def test_defaults() -> None:
 def test_save() -> None:
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         yaml.dump({"my_unknown_key": {"a": 1}}, f)
-    c = post({"speaker_enrollment": True, "diarization_threshold": "0.65",
+    c = post({"speaker_enrollment": True, "diarization_threshold": "0.65", "diarization_sample_threshold": "0.75",
               "diarization_min_sec": "2.0", "voiceprint_max_samples": "150"})
     check("bool/float/int の型で保存", c["speaker_enrollment"] is True and c["diarization_threshold"] == 0.65
+          and c["diarization_sample_threshold"] == 0.75
           and c["diarization_min_sec"] == 2.0 and c["voiceprint_max_samples"] == 150
           and isinstance(c["voiceprint_max_samples"], int), "")
     check("未知のキーは残る", c.get("my_unknown_key") == {"a": 1}, repr(c.get("my_unknown_key")))
-    c = post({"diarization_threshold": "abc", "diarization_min_sec": None, "voiceprint_max_samples": "x"})
-    check("不正値は既定値に戻る", (c["diarization_threshold"], c["diarization_min_sec"],
-                                  c["voiceprint_max_samples"]) == (0.70, 1.0, 200), "")
+    c = post({"diarization_threshold": "abc", "diarization_sample_threshold": "abc", "diarization_min_sec": None, "voiceprint_max_samples": "x"})
+    check("不正値は既定値に戻る", (c["diarization_threshold"], c["diarization_sample_threshold"],
+                                  c["diarization_min_sec"],
+                                  c["voiceprint_max_samples"]) == (0.50, 0.60, 1.0, 200), "")
     c = post({"diarization_threshold": "0.62"})
     check("一覧外の値もそのまま保存", c["diarization_threshold"] == 0.62)
 
@@ -106,7 +109,7 @@ TAIL = r"""
        diarization_min_sec:1.0,voiceprint_max_samples:200,voiceprint_outlier_ratio:0.03};
   await openCfg();
   const th=els['cfg_diarization_threshold'];
-  const out={fields:['speaker_diarization','speaker_enrollment','diarization_threshold','diarization_min_sec',
+  const out={fields:['speaker_diarization','speaker_enrollment','diarization_threshold','diarization_sample_threshold','diarization_min_sec',
     'voiceprint_max_samples'].map(k=>!!els['cfg_'+k]),
     thOpts:th.children.map(o=>o.value),thVal:th.value};
   els['cfg_voiceprint_max_samples'].value='150';

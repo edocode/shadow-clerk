@@ -346,6 +346,7 @@ STRINGS_EN: dict[str, str] = {
     "cfg.speaker_diarization": "Speaker Diarization (remote side)",
     "cfg.speaker_enrollment": "Voiceprint Enrollment (stores voiceprints locally; off by default)",
     "cfg.diarization_threshold": "Diarization Threshold (lower = fewer split labels)",
+    "cfg.diarization_sample_threshold": "Diarization: threshold to use an utterance as a voice sample (weaker matches are only labelled)",
     "cfg.diarization_min_sec": "Diarization Min Utterance (sec)",
     "cfg.voiceprint_max_samples": "Voiceprints per Person (max)",
     "cfg.voiceprint_min_sec": "Shortest Utterance for Voiceprints (sec)",
