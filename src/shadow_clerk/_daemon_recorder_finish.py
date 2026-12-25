@@ -36,7 +36,12 @@ class _RecorderFinishMixin:
 
     def _finish_meeting(self, transcript_path: str) -> None:
         """会議終了後の仕上げ。本登録は翻訳の終わりを待つことがあるので、コマンドのスレッドを止めないよう別スレッドで"""
-        if (message := apply_provisional(self, transcript_path)) and hasattr(self, "_file_watcher"):
+        try:
+            message = apply_provisional(self, transcript_path)
+        except Exception as e:  # pylint: disable=broad-except  # 本登録の失敗で議事録まで失わない
+            logger.error("話者の本登録に失敗（仮登録は残ります）: %s", e, exc_info=e)
+            message = ""
+        if message and hasattr(self, "_file_watcher"):
             self._file_watcher._broadcast("provisional_applied", json.dumps(
                 {"message": t("dash.alert_provisional_applied", message=message),
                  "file": os.path.basename(transcript_path)}, ensure_ascii=False))

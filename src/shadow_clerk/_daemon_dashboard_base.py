@@ -1,11 +1,13 @@
 """Shadow-clerk daemon: ダッシュボード HTTP ハンドラー（ルーティング・基本エンドポイント）"""
 from __future__ import annotations
+import ipaddress
 import json
 from typing import Any
 import logging
 import os
 import queue
 import re
+import socket
 from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from urllib.parse import urlparse, parse_qs
@@ -58,6 +60,20 @@ def is_localhost_client(client_address: tuple | None) -> bool:
     return client in _ALLOWED_CLIENTS
 
 
+def _is_own_host(host: str) -> bool:
+    """Host ヘッダがこのマシンを指す名前（localhost・IP アドレス・ホスト名）か。
+
+    よそのドメイン名を 127.0.0.1 に向ける DNS リバインディングでは、Origin と Host がそのドメインで一致する
+    """
+    name = (urlparse(f"//{host}").hostname or "").rstrip(".")
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        own = socket.gethostname().lower()
+        return name == "localhost" or name.endswith(".localhost") or name in (own, f"{own.split('.')[0]}.local")
+
+
 def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
     """クロスオリジンの POST を弾くための Origin ヘッダ判定。
 
@@ -71,7 +87,7 @@ def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
       Origin を送らないため、README に載せた起動レシピ
       (`curl -sX POST localhost:8765/api/console/start`) を壊さない
     - Origin があり、Host から組み立てた自分のオリジンと一致しなければ拒否
-    - Host が無ければ判定できないので保守的に拒否
+    - Host が無ければ判定できないので保守的に拒否。このマシンを指さない名前も拒否（DNS リバインディング）
     - Sec-Fetch-Site があれば same-origin 以外は拒否する
       (対応ブラウザでの多層防御。無ければ何もしない)
     - allow_extension なら chrome-extension:// も通す。ブラウザ拡張
@@ -86,7 +102,7 @@ def is_same_origin_request(headers: Any, allow_extension: bool = False) -> bool:
     host = headers.get("Host")
     if not host:
         return False
-    if origin != f"http://{host}":
+    if origin != f"http://{host}" or not _is_own_host(host):
         return False
     sec_fetch_site = headers.get("Sec-Fetch-Site")
     if sec_fetch_site is not None and sec_fetch_site != "same-origin":

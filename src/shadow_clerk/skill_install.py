@@ -205,7 +205,9 @@ def skill_status(remembered: list[str]) -> dict:
             "current" if all(st == "current" for st in states) else "outdated")
         targets.append({"name": name, "path": str(resolve_target(name)[1]),
                         "installed": installed[SKILL_NAME], "state": state})
-    return {"bundled": bundled[SKILL_NAME], "targets": targets}
+    return {"bundled": bundled[SKILL_NAME], "targets": targets,
+            # 「あとで」を覚える印。主スキルの版だけだと、ほかのスキルの更新が二度と知らされない
+            "versions": ",".join(f"{s}={v}" for s, v in bundled.items())}
 
 
 def install_missing() -> list[str]:

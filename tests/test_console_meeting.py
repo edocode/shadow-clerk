@@ -102,6 +102,19 @@ def test_pending_handover(fake: _Fake, first: str, second: str) -> None:
 
         _scenario(keep_served=False)
         check("served が無ければ on_fail", not handed and fails == [1], f"{handed} {fails}")
+
+        orig_timeout, mod.HANDOFF_TIMEOUT_SEC = mod.HANDOFF_TIMEOUT_SEC, 0.05
+        try:
+            handed.clear()
+            fails.clear()
+            open(first, "a", encoding="utf-8").close()
+            mod.start_console_for(first)
+            mod.served.clear()
+            mod.request_summary_from_console(first, lambda: fails.append(1), lambda _m: None)
+            time.sleep(0.5)
+        finally:
+            mod.HANDOFF_TIMEOUT_SEC = orig_timeout
+        check("端末に頼んだまま時間内に出来なければ on_fail", fails == [1], repr(fails))
     finally:
         mod.handoff_summary = orig  # type: ignore[assignment]
         mod.served.clear()

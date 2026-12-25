@@ -253,6 +253,10 @@ class TranscriptName:
         """会議名だけ変えた新しい TranscriptName を返す"""
         return TranscriptName(self.datetime_str, new_name or None)
 
+    def has_files(self, directory: str) -> bool:
+        """この回のファイル（transcript・翻訳・summary など）がディレクトリに 1 つでもあるか"""
+        return bool(self.rename_plan(TranscriptName("0"), directory))
+
     def rename_plan(self, new_tn: TranscriptName, directory: str) -> list[tuple[str, str]]:
         """ディレクトリ内の関連ファイルを検索し (old_name, new_name) ペアを返す。
 

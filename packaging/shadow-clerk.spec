@@ -88,6 +88,10 @@ _SRC = os.path.join(_ROOT, "src")
 # **_SRC の定義より後に置くこと。** datas の初期化の隣に書くと NameError になる
 datas += [(os.path.join(_SRC, "shadow_clerk", "skills"),
            os.path.join("shadow_clerk", "skills"))]
+# 実行時に読むデータ（pyproject の package-data と揃える）。無いと「Claude と会話」が始まらない
+datas += [(os.path.join(_SRC, "shadow_clerk", "talk_prompts"), os.path.join("shadow_clerk", "talk_prompts")),
+          (os.path.join(_SRC, "shadow_clerk", "voicevox_dict.tsv"), "shadow_clerk"),
+          (os.path.join(_SRC, "shadow_clerk", "mouth_chart.html"), "shadow_clerk")]
 _daemon = Analysis([os.path.join(_SRC, "shadow_clerk", "clerk_daemon.py")],
                    pathex=[_SRC], binaries=binaries, datas=datas,
                    hiddenimports=hiddenimports, hookspath=_HOOKS,

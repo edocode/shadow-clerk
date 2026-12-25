@@ -170,6 +170,10 @@ def test_status_outdated_when_talk_skill_missing() -> None:
         _fake_installed(pathlib.Path(tmp) / skill_install.SKILL_NAME, main_ver)
         cur = [t for t in skill_install.skill_status([tmp])["targets"] if t["name"] == tmp][0]
         check("clerk-talk が無ければ outdated", cur["state"] == "outdated", repr(cur))
+        versions = skill_install.skill_status([])["versions"]
+        check("「あとで」の印は全スキルの版を含む", all(
+            f"{s}={skill_install.read_skill_version(skill_install.bundled_skill_dir(s))}" in versions.split(",")
+            for s in skill_install.BUNDLED_SKILLS), versions)
 
 
 def test_status_outdated_when_retrospective_missing() -> None:

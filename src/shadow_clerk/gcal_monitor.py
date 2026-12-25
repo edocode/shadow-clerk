@@ -392,18 +392,41 @@ class GCalMonitor:
             return True
         return self._notifying(run)
 
+    def release(self, meeting: str | None = None) -> None:
+        """利用者が会議を終えた（meeting=None）・予定を選ばずに meeting を始めた: 前の予定と今の会議の結び付きを切る。
+
+        切らないと、予定の終了時刻（やカレンダーからの削除）で、関係のない今の会議を終えてしまう。
+        meeting が進行中の予定と同じ名前なら、その予定の会議とみなして結び直す。gcal 自身の end_meeting でも通る
+        """
+        def run() -> None:
+            now_utc = datetime.datetime.utcnow()
+            for event in self._last_events if meeting else []:
+                start_dt, end_dt = _view_times(event)
+                if start_dt and end_dt and start_dt <= now_utc < end_dt \
+                        and event["meeting"] == meeting:
+                    self._begin(event["id"], end_dt, now_utc)
+                    return
+            self._end_started(now_utc)
+        self._notifying(run)
+
+    def _end_started(self, now_utc: datetime.datetime, keep: str = "") -> None:
+        """開始済みの予定（keep を除く）を ended にする"""
+        for eid in [k for k, v in self._processed.items() if v == "started" and k != keep]:
+            self._mark(eid, "ended", self._end_of(eid) or now_utc)
+
+    def _end_of(self, event_id: str) -> datetime.datetime | None:
+        try:
+            return datetime.datetime.fromisoformat(self._ends[event_id])
+        except (KeyError, ValueError):
+            return None
+
     def _begin(self, event_id: str, end_dt: datetime.datetime, now_utc: datetime.datetime) -> None:
         """予定 event_id の会議が始まったと記録する。
 
         前の会議の予定（started）は ended、開始時刻を過ぎた未処理の別の予定は skipped にし
         （あとで元の予定へ戻す確認を出さない）、切り替え待ちを捨てる。これから始まる予定はそのまま
         """
-        for eid in [k for k, v in self._processed.items() if v == "started" and k != event_id]:
-            try:
-                prev_end = datetime.datetime.fromisoformat(self._ends[eid])
-            except (KeyError, ValueError):
-                prev_end = now_utc
-            self._mark(eid, "ended", prev_end)
+        self._end_started(now_utc, keep=event_id)
         for view in list(self._last_events):
             eid = view.get("id", "")
             start_dt, view_end = _view_times(view)
@@ -565,8 +588,11 @@ class GCalMonitor:
                 self._begin(event_id, end_dt, now_utc)
                 self._open_meeting(sanitized, event_id)
                 logger.info("会議開始検出 (%s): %s (%s)", "進行中" if is_ongoing else "予定", summary, event_id)
-            elif _session_is_meeting(path, sanitized):
-                # デーモン再起動でセッションが復元済み: 二重に transcript を作らない
+            elif _session_is_meeting(path, sanitized) and not any(
+                    st == "started" and (prev_end := self._end_of(eid)) and prev_end <= start_dt
+                    for eid, st in self._processed.items()):
+                # デーモン再起動でセッションが復元済み: 二重に transcript を作らない。
+                # 前の予定が始めた会議なら、同じ名前でも続けて開かれる別の回なので切り替える
                 self._begin(event_id, end_dt, now_utc)
                 logger.info("会議開始検出 (セッション継続中のため送信なし): %s (%s)", summary, event_id)
             else:
@@ -598,11 +624,11 @@ class GCalMonitor:
         # ここには来ない（空の events を「全部消えた」と誤解しない）
         present = {e.get("id", "") for e in events}
         for event_id in [k for k, v in self._processed.items() if v == "started" and k not in present]:
+            if not self._is_quiet(_session_transcript()):
+                logger.info("会議終了延期（予定は消えたが会話継続中）: %s", event_id)
+                continue
+            end_dt = self._end_of(event_id) or now_utc
             self._send_command("end_meeting")
-            try:
-                end_dt = datetime.datetime.fromisoformat(self._ends[event_id])
-            except (KeyError, ValueError):
-                end_dt = now_utc
             self._mark(event_id, "ended", end_dt)
             logger.info("会議終了 (予定がカレンダーから消えた): %s", event_id)
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_console import get_console
-from shadow_clerk._daemon_console_handoff import handoff_summary, summary_request
+from shadow_clerk._daemon_console_handoff import HANDOFF_TIMEOUT_SEC, handoff_summary, summary_request, summary_written
 from shadow_clerk._transcript_layout import TranscriptLayout
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.ai_assistant import AiAssistantConfig
@@ -38,7 +39,7 @@ class _PendingSummary:
     requested_at: float
 
     def done(self) -> bool:
-        return os.path.isfile(self.out) and os.path.getmtime(self.out) >= self.requested_at
+        return summary_written(self.out, self.requested_at)
 
 
 # transcript の basename -> 起動時の記録。メモリ上のみ
@@ -67,6 +68,16 @@ def _hand_over_pending(name: str) -> None:
     handoff_summary(p.transcript_path, rec, _publish_to(name), p.on_fail, p.notify)
 
 
+def _give_up_pending(name: str, p: _PendingSummary) -> None:
+    """PTY に頼んだ議事録が時間内に出来なかった（依頼が届かない・端末を閉じた・途中で止まった）。引き継ぎ済みなら何もしない"""
+    if _pending.get(name) is not p:
+        return
+    if os.path.exists(p.transcript_path):
+        _hand_over_pending(name)
+    else:  # 待つ間に削除・リネームされた
+        del _pending[name]
+
+
 def request_summary_from_console(transcript_path: str, on_fail: Callable[[], None],
                                  notify: Callable[[str], None]) -> bool:
     """議事録の作成を、その回を見ていた AI アシスタントに頼む。
@@ -89,7 +100,10 @@ def request_summary_from_console(transcript_path: str, on_fail: Callable[[], Non
     if console.is_running() and console.transcript == name:
         prompt, out = request
         logger.info("AI コンソールに議事録の作成を依頼します: %s", out)
-        _pending[name] = _PendingSummary(transcript_path, out, on_fail, notify, time.time())
+        _pending[name] = p = _PendingSummary(transcript_path, out, on_fail, notify, time.time())
+        timer = threading.Timer(HANDOFF_TIMEOUT_SEC, _give_up_pending, (name, p))
+        timer.daemon = True
+        timer.start()
         console.send_after_ready(prompt + "\r")
         return True
     if (rec := served.get(name)) is None:

@@ -59,7 +59,7 @@ class _Player:
     def set_on_span(self, fn) -> None:
         self.on_span = fn
 
-    def set_remote(self, remote) -> None:
+    def set_remote(self, remote, usable=None) -> None:
         pass
 
     def set_foreign(self, backend) -> None:
@@ -194,6 +194,12 @@ def test_is_addressed_to_claude() -> None:
         "Claude、ちょっと教えてみて",
         "クロード、説明して",
         "クロード、これどう思う？",
+        "クロード、まとめて。",
+        "クロード、まとめて (まとめた?)",
+        "クロード、まとめてください。",
+        "クロード、ご確認ください。",
+        "クロード、説明をお願いします",
+        "Claude, can you summarize this.",
     ]
     no = [
         "Claudeにやらせてます",
@@ -204,6 +210,8 @@ def test_is_addressed_to_claude() -> None:
         "田中さん、どう思いますか？",
         "Claudeにお願いしてあるので大丈夫です",
         "Claudeが担当しています",
+        "Claude is running on my machine.",
+        "クロードの話はこれで終わりです。",
     ]
     for text in yes:
         check(f"依頼として検出: {text!r}", _is_addressed_to_claude(text))

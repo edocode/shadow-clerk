@@ -58,6 +58,21 @@ class VoiceprintStoreError(Exception):
     """voiceprints.json を読めない。空とみなして上書きすると溜めた声紋が消えるので、書き込みを止める"""
 
 
+def _within_cap(samples: list, cap: int) -> list:
+    """cap 件を超えた分を落とす。取り込んだもの → 自動で溜まったもの → 人が選んだもの（登録・戻した）の順に、
+    同じ種類の中では古いものから落とす。並びは変えない"""
+    def rank(d: object) -> int:
+        if not isinstance(d, dict):
+            return -1
+        if d.get("origin") == SampleOrigin.IMPORTED.value:
+            return 0
+        return 2 if d.get("origin") == SampleOrigin.ENROLLED.value or d.get("status") == SampleStatus.KEPT.value else 1
+    if cap <= 0 or len(samples) <= cap:
+        return samples
+    dropped = set(sorted(range(len(samples)), key=lambda i: rank(samples[i]))[:len(samples) - cap])
+    return [d for i, d in enumerate(samples) if i not in dropped]
+
+
 class VoiceprintStore:
     def __init__(self, path: str | None = None) -> None:
         self.path = path or VOICEPRINTS_FILE
@@ -171,7 +186,7 @@ class VoiceprintStore:
                         seen.add(sample.key)
                         new.add(sample.key)
                         merged.append(sample.to_dict())
-                people[name.value] = merged = merged[-cap:] if cap > 0 else merged
+                people[name.value] = merged = _within_cap(merged, cap)
                 if stored := new & {(d.get("source"), d.get("recorded_at")) for d in merged if isinstance(d, dict)}:
                     change.added[name.value] = stored
             for name in {n.value for n in add} | set(change.removed):

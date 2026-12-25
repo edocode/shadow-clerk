@@ -198,15 +198,20 @@ class Transcriber:
         backend, model_id = self._resolve_model_id()
         if self.model is not None and self._loaded_model_id == model_id and self._backend == backend:
             return
+        try:
+            self._load_backend(backend, model_id)
+        except Exception as e:  # pylint: disable=broad-except  # 未導入・取得の失敗・壊れたモデル
+            if backend == "whisper":
+                raise
+            logger.warning("%s の読み込みに失敗: %s — Whisper にフォールバックします。", backend, e)
+            backend, model_id = "whisper", self.model_size
+            self._load_backend(backend, model_id)
+        self._loaded_model_id = model_id
+        logger.info("[%s] モデル読み込み完了: %s", self._label, model_id)
+
+    def _load_backend(self, backend: str, model_id: str) -> None:
         if backend in ("reazonspeech-k2", "parakeet-ja"):
-            try:
-                _prepare_sherpa_onnx()
-                if backend == "reazonspeech-k2":
-                    from reazonspeech.k2.asr import load_model as k2_load_model
-            except (ImportError, OSError) as e:
-                logger.warning("%s の読み込みに失敗: %s — "
-                               "Whisper にフォールバックします。", backend, e)
-                backend, model_id = "whisper", self.model_size
+            _prepare_sherpa_onnx()
         if backend == "reazonspeech-k2":
             # ReazonSpeech k2 は ONNX 量子化バリアント(fp32/int8/int8-fp32)で
             # precision を指定する。fp16 は無効。device=cuda でも fp32 で動作
@@ -217,6 +222,7 @@ class Transcriber:
             if model_id.endswith("-ja-en"):
                 self.model = _load_k2_ja_en(self.device, precision)
             else:
+                from reazonspeech.k2.asr import load_model as k2_load_model
                 self.model = k2_load_model(device=self.device, precision=precision)
             self._backend = "reazonspeech-k2"
         elif backend == "parakeet-ja":
@@ -241,8 +247,6 @@ class Transcriber:
                          self._label, model_id, self.device, self.compute_type)
             self.model = WhisperModel(model_id, device=self.device, compute_type=self.compute_type)
             self._backend = "whisper"
-        self._loaded_model_id = model_id
-        logger.info("[%s] モデル読み込み完了: %s", self._label, model_id)
 
     def reload_model(self, model_size: str) -> None:
         with self._model_lock:

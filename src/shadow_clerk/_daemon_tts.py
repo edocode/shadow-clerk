@@ -180,11 +180,12 @@ def play_stream_on_devices(device_names: list[str]) -> StreamPlayFn:
                     raise errors[0]
                 return
 
-            streams = [sd.OutputStream(samplerate=sr, channels=1, dtype="float32", device=d)
-                       for d in targets]
-            for s in streams:
-                s.start()
+            streams: list[Any] = []
             try:
+                for d in targets:  # 途中で開けなければ、開いた分を finally で閉じる
+                    streams.append(sd.OutputStream(samplerate=sr, channels=1, dtype="float32", device=d))
+                for s in streams:
+                    s.start()
                 for chunk in chunks:
                     if should_stop():
                         for s in streams:
@@ -235,6 +236,7 @@ class TtsPlayer:
         self._on_played: Callable[[str, float, float], None] | None = None
         self._on_span: Callable[[float, float | None], None] | None = None
         self._remote: RemoteSpeaker | None = None
+        self._remote_usable: Callable[[], bool] = lambda: True
         self._foreign: TtsBackend | None = None
         self._texts: queue.Queue[tuple[int, str, Language | None] | None] = queue.Queue()
         # pcm が None の文は合成していない（ブラウザで読む候補）。Iterator はストリーミング合成のチャンク列
@@ -266,9 +268,10 @@ class TtsPlayer:
         """
         self._on_span = fn
 
-    def set_remote(self, remote: RemoteSpeaker | None) -> None:
-        """lang 付きの文を読む先。渡さなければ lang 付きの文も合成して鳴らす（届け先ありの talk mode）"""
-        self._remote = remote
+    def set_remote(self, remote: RemoteSpeaker | None, usable: Callable[[], bool] = lambda: True) -> None:
+        """lang 付きの文を読む先。渡さないか usable() が偽（ほかの参加者がいて、ブラウザの声では届かない）なら、
+        foreign で読めない文も backend で合成して鳴らす"""
+        self._remote, self._remote_usable = remote, usable
 
     def set_foreign(self, backend: TtsBackend | None) -> None:
         """backend の言語でない文を合成する先。合成した音は backend の音と同じ経路（届け先も）で鳴る"""
@@ -280,8 +283,8 @@ class TtsPlayer:
             return None
         try:
             return foreign.synthesize(text)
-        except Exception as e:  # 読めなければブラウザに回す
-            logger.warning("talk: %s で合成できないのでブラウザに回します: %s", foreign.credit(), e)
+        except Exception as e:  # 読めなければブラウザか backend に回す
+            logger.warning("talk: %s で合成できないのでほかの声に回します: %s", foreign.credit(), e)
             return None
 
     def speak(self, text: str, lang: Language | None = None) -> None:
@@ -333,7 +336,7 @@ class TtsPlayer:
                 else:
                     self._audio.put((gen, text, *foreign, lang))
                 continue
-            if lang is not None and self._remote is not None:
+            if lang is not None and self._remote is not None and self._remote_usable():
                 self._audio.put((gen, text, None, 0, lang))  # 読む先は鳴らす直前に決める（タブの状態はそのときのもの）
                 continue
             if use_stream:

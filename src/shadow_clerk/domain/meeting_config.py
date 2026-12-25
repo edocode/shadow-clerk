@@ -144,6 +144,7 @@ class MeetingConfig:
     def __init__(self, path: str, raw: dict) -> None:
         self.path = path
         self.raw = raw
+        self.broken = False  # YAML として読めなかった（raw は空）。save で元の設定を消さないために見る
 
     @classmethod
     def locate(cls) -> str | None:
@@ -157,6 +158,7 @@ class MeetingConfig:
     def load(cls, path: str | None = None) -> "MeetingConfig":
         target = path or cls.locate() or _DEFAULT_WRITE_PATH
         raw: dict = {}
+        broken = False
         try:
             with open(target, "r", encoding="utf-8") as f:
                 loaded = yaml.safe_load(f)
@@ -166,7 +168,10 @@ class MeetingConfig:
             pass  # 未作成。空の設定として扱う
         except yaml.YAMLError as e:
             logger.warning("会議設定の読み込みに失敗: %s (%s)", e, target)
-        return cls(target, raw)
+            broken = True
+        cfg = cls(target, raw)
+        cfg.broken = broken
+        return cfg
 
     # --- 読み ---
 
@@ -317,8 +322,11 @@ class MeetingConfig:
             if not (isinstance(e, dict) and str(e.get("pattern") or "") == pattern)]
 
     def save(self, path: str | None = None) -> str:
-        """一時ファイル → os.replace でアトミックに書く。書いたパスを返す"""
+        """一時ファイル → os.replace でアトミックに書く。書いたパスを返す。
+        壊れた YAML から読んだとき（raw は空）は、元の設定を消さないよう OSError にする"""
         target = path or self.path
+        if self.broken:
+            raise OSError(f"YAML として読めないため上書きしません。直してから保存してください: {target}")
         os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
         self._backup_if_foreign(target)
         tmp = f"{target}.tmp"

@@ -362,6 +362,9 @@ async function saveCfg(){
   const langChanged=d.ui_language&&d.ui_language!==cfgData.ui_language;
   try{const res=await(await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(d)})).json();
+    if(res&&res.status==='error'){
+      const w=document.getElementById('cfgPathWarn');w.textContent=res.message;w.style.display='block';return;
+    }
     if(langChanged){location.reload();return;}
     // 存在しないパスは保存を通したうえで知らせる。黙って既定値に落ちると
     // 「設定したのに効かない」の理由がユーザーから見えない

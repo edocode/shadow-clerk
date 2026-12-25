@@ -153,6 +153,9 @@ class _Gcal:
     def get_ongoing_event_attendees(self) -> list[str]:
         return []
 
+    def release(self, meeting: str | None = None) -> None:
+        pass
+
 
 class _ResolveHandler(Ops):
     """GET /api/meeting-config/resolve を recorder 付きで呼ぶ器"""

@@ -140,9 +140,12 @@ function nxPickCur(){
   const hf=nxHashFile();
   nxState.cur=has(hf)?hf:has(nxActive)?nxActive:nxFiles.length?nxFiles[0].name:'';
 }
+let nxFilesGen=0;
 async function nxLoadFiles(){
+  const g=++nxFilesGen;
   try{
     const d=await nxApi('/api/files'),info=d.file_info||{};
+    if(g!==nxFilesGen)return;  // 後から出した要求がある。古い応答で新しい一覧を戻さない
     nxFiles=(d.files||[]).map(n=>nxFileOf(n,info[n]||{}));
     nxActive=d.active||'';
     const before=nxState.cur,sig=JSON.stringify([nxFiles,nxActive]);
@@ -166,11 +169,11 @@ function nxOpenRenameGroup(name){
 async function nxRenameGroup(name,newName){
   newName=newName.trim();
   if(!newName||newName===name)return;
-  let ok=0;
+  let ok=0,err='';
   for(const f of nxMeetingGroups(nxFiles).get(name)||[]){
-    try{const d=await nxApi(nxRenameApi,{file:f.name,name:newName});if(d.status==='ok')ok++;}catch(e){}
+    try{const d=await nxApi(nxRenameApi,{file:f.name,name:newName});if(d.status==='ok')ok++;else err=d.message||err;}catch(e){}
   }
-  if(!ok){nxToast(I18N['nx.rename_failed']);return;}
+  if(!ok){nxToast(err||I18N['nx.rename_failed']);return;}
   nxState.group=newName;
   await nxLoadFiles();
   nxToast(nxFmt('nx.renamed_toast',{name:newName}));
@@ -183,7 +186,7 @@ function nxOpenRecordName(){
   nxEl('nxRmSummary').textContent=nxFmt('nx.rec_summary',{d:nxFmtDt(f.dt),n:cur});
   const sel=nxEl('nxRmSel');
   sel.innerHTML=names.map(n=>'<option value="'+nxEsc(n)+'"'+(n===f.meeting?' selected':'')+'>'+nxEsc(n)+'</option>').join('');
-  nxEl('nxRmName').value='';
+  nxEl('nxRmName').value='';nxEl('nxRmModal').dataset.file=f.name;
   const mode=names.includes(f.meeting)?'existing':'new';
   nxEl('nxRmModal').querySelectorAll('input[name=nxRm]').forEach(r=>{r.checked=r.value===mode;});
   nxModal('nxRmModal',true);
@@ -201,7 +204,7 @@ function nxApplyRecordName(){
   const existing=nxEl('nxRmModal').querySelector('input[name=nxRm]:checked');
   const name=existing&&existing.value==='existing'?nxEl('nxRmSel').value:nxEl('nxRmName').value.trim();
   nxModal('nxRmModal',false);
-  nxRenameRecord(nxState.cur,name);
+  nxRenameRecord(nxEl('nxRmModal').dataset.file,name);
 }
 
 function nxOnListClick(e){

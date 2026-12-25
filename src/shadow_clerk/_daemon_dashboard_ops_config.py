@@ -10,7 +10,7 @@ import urllib.request
 import yaml
 from shadow_clerk.i18n import t
 from shadow_clerk._daemon_constants import GLOSSARY_FILE, CONFIG_PRESETS_FILE, TALK_PRESETS_FILE, DEFAULT_CONFIG, BUILTIN_TALK_PRESETS
-from shadow_clerk._daemon_config import load_config
+from shadow_clerk._daemon_config import load_config, read_config_file
 from shadow_clerk.gcal_monitor import parse_range
 from shadow_clerk._daemon_voiceprint_store import VoiceprintStore, VoiceprintStoreError
 from shadow_clerk._transcript_layout import TranscriptLayout, carry_shots
@@ -109,6 +109,9 @@ class _DashboardHandlerConfigOps:
             data = json.loads(body)
         except (json.JSONDecodeError, ValueError, TypeError, AttributeError):
             self.send_error(400)
+            return
+        if read_config_file() is None:  # 壊れた YAML は既定値として読まれる。そのまま書くと全部の設定が既定値に戻る
+            self._send_json({"status": "error", "message": t("dash.config_broken")})
             return
         # Merge with existing config to preserve unknown keys
         config = load_config()
@@ -287,18 +290,31 @@ class _DashboardHandlerConfigOps:
 
         layout = TranscriptLayout.from_config(root=self.recorder._output_dir)
         new_tn = old_tn.with_name(new_name or None)
+        if new_tn.filename == old_tn.filename:
+            self._send_json({"status": "ok", "new_file": file_param, "renamed": 0})
+            return
         # 会議名が変わればフォルダも変わる。関連ファイルは元の回のフォルダから、新しい会議のフォルダへ移す
         src_dir = os.path.dirname(layout.path(file_param) or "")
         dst_dir = layout.dir_of(new_tn)
 
         renamed = []
         errors = []
-        for old_fname, new_fname in old_tn.rename_plan(new_tn, src_dir):
-            try:
-                os.rename(os.path.join(src_dir, old_fname), os.path.join(dst_dir, new_fname))
-                renamed.append((old_fname, new_fname))
-            except OSError as e:
-                errors.append(str(e))
+        # 記録・翻訳の書き込み先が途中で動くと 1 つの会議が 2 つのファイルに割れる。os.rename は同名のファイルを黙って上書きする
+        with self.recorder.transcript_lock:
+            refused = ("dash.rename_recording_meeting" if os.path.basename(self.recorder.output_path or "") == file_param
+                       else "dash.rename_translating" if self.recorder.is_translating(os.path.join(src_dir, file_param))
+                       else "dash.rename_conflict" if new_tn.has_files(dst_dir) else "")
+            for old_fname, new_fname in [] if refused else old_tn.rename_plan(new_tn, src_dir):
+                try:
+                    os.rename(os.path.join(src_dir, old_fname), os.path.join(dst_dir, new_fname))
+                    renamed.append((old_fname, new_fname))
+                except OSError as e:
+                    errors.append(str(e))
+        if refused:
+            if src_dir != dst_dir and not os.listdir(dst_dir):
+                os.rmdir(dst_dir)  # dir_of が作った空のフォルダを残さない
+            self._send_json({"status": "error", "message": t(refused)})
+            return
         try:
             with open(os.path.join(dst_dir, new_tn.filename), "r", encoding="utf-8") as f:
                 carry_shots(f, src_dir, dst_dir)

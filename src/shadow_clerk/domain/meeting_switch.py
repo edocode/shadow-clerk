@@ -5,6 +5,7 @@ import datetime
 import os
 from dataclasses import asdict, dataclass, replace
 
+from shadow_clerk.domain.meeting_session import meeting_start_time
 from shadow_clerk.domain.transcript_line import TranscriptLine
 
 _CHUNK = 64 * 1024
@@ -72,8 +73,13 @@ class QuietRule:
                 total += len(lt[1].text)
         return total
 
+    def _just_started(self, path: str, now: datetime.datetime) -> bool:
+        """会議が始まって window_minutes（最低 1 分）たっていないか。まだ話していないだけで、終わったのではない"""
+        since = now - datetime.timedelta(minutes=max(self.window_minutes, 1))
+        return any((at := meeting_start_time(ln)) is not None and at > since for ln in self._tail_lines(path, since))
+
     def is_quiet(self, path: str, now: datetime.datetime) -> bool:
-        return self.recent_chars(path, now) <= self.max_chars
+        return self.recent_chars(path, now) <= self.max_chars and not self._just_started(path, now)
 
 
 @dataclass(frozen=True)

@@ -96,3 +96,12 @@ def test_llm_query_keeps_original_text() -> None:
     host = Host()
     with patch("shadow_clerk._daemon_recorder_command.load_config", return_value={"api_endpoint": "https://example.invalid"}):
         assert host._match_command_body("きょうの天気は？") == "llm_query きょうの天気は？"
+
+
+def test_fullwidth_symbols_in_custom_command_are_literal() -> None:
+    from shadow_clerk._daemon_constants import compile_command_pattern
+    host = Host()
+    host._custom_commands = [(compile_command_pattern("天気は？"), "weather")]
+    assert not host._execute_local_command("今日はいい天気だね")
+    assert host._execute_local_command("天気は？") and host._execute_local_command("天気は?")
+    assert compile_command_pattern("(天気|てんき)[？?]$").search("テンキ?")

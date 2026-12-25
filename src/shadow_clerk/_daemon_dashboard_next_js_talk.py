@@ -132,7 +132,13 @@ async function nxStartTalk(){
   }catch(e){nxEl('talkErr').textContent=e.message||I18N['nx.cmd_failed'];}
   finally{nxTalkBusy=false;nxRenderTalkModal();}
   // 会議を作ったあとで会話が始まらなかったら、作った会議を閉じる（会議だけ残さない）
-  if(!talkActive){if(meetingStarted)await nxApi('/api/meeting',{action:'end'});return;}
+  if(!talkActive){
+    if(meetingStarted){
+      await nxApi('/api/meeting',{action:'end'}).catch(()=>null);
+      nxTalkMeeting=true;nxRenderTalkMeeting();  // もう一度始めるときも会議を作る
+    }
+    return;
+  }
   nxState.dtab='talk';
   if(nxIsAdv())nxState.bottom=true;
   if(talkSkillValue()==='clerk-practice'){nxState.rtab='ai';nxState.right=true;}  // 直しと例文は AI のタブに書かれる

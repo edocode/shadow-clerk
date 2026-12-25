@@ -223,7 +223,7 @@ els.nxTalkMeetingName.value='相談';MOCK.voicevoxDown=true;
 posts.length=0;await nxStartTalk();out.voiceDown=[posts.filter(p=>p[0]==='/api/meeting').length,posts.filter(p=>p[0]==='/api/talk-mode').length,els.talkErr.textContent];
 MOCK.voicevoxDown=false;MOCK.talkFail=true;
 posts.length=0;await nxStartTalk();out.talkFailAfterMeeting=posts.map(p=>[p[0],p[1]&&p[1].action]).filter(p=>p[0]==='/api/meeting');
-MOCK.talkFail=false;
+out.meetingAfterFail=nxTalkMeeting;MOCK.talkFail=false;
 /* 声の設定: モードを選んでいれば保存先（デフォルト / このモード）を選べる */
 const vview=()=>[els.voiceScopeRow.style.display,els.voiceScopeDefault.checked,els.voiceScopeMode.checked,
   els.voiceModeClear.style.display,els.voiceSpeaker.value,els.voice_speed.value];
@@ -350,6 +350,7 @@ check("会議名未入力では開始せず再操作できる", out['meetingBlan
 check("会議開始失敗時は会話を開始しない", out['meetingFail']==[0,'Meeting failed'], repr(out['meetingFail']))
 check("すでに会議中なら別の会議を作らない", out['meetingActive']==[0,ja['nx.talk_meeting_active']], repr(out['meetingActive']))
 check("VOICEVOX に届かなければ会議を作らず、理由をモーダルに出す", out['voiceDown'] == [0, 0, "VOICEVOX に接続できません"], repr(out['voiceDown']))
+check("失敗後にもう一度始めても会議を作る", out["meetingAfterFail"] is True)
 check("会議を作ったあとで会話が始まらなければ、その会議を閉じる", out['talkFailAfterMeeting'] == [["/api/meeting", "start"], ["/api/meeting", "end"]], repr(out['talkFailAfterMeeting']))
 V8 = {"speaker_id": 8, "speed": 1.4, "pitch": 0, "intonation": 1, "volume": 1}
 check("自由に話すときは保存先を出さず、デフォルトの声を出す", out["voiceFree"] == ["none", True, False, "none", "3", "1.1"], repr(out["voiceFree"]))
