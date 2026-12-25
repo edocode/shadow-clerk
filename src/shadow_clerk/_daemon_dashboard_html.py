@@ -108,7 +108,7 @@ _HTML_CFG_MODALS = (
     "    </div>\n"
     "  </div>\n"
     "</div>\n"
-    "<div class=\"modal-overlay\" id=\"glossaryModal\" onclick=\"if(event.target===this)closeGlossary()\">\n"
+    "<div class=\"modal-overlay\" id=\"glossaryModal\">\n"
     "  <div class=\"modal\" style=\"max-width:700px;\">\n"
     "    <div class=\"modal-head\"><span>{{i18n:dash.glossary_title}}</span><button onclick=\"closeGlossary()\">&times;</button></div>\n"
     "    <div class=\"modal-body\" style=\"display:block;max-height:60vh;overflow-y:auto;\">\n"
