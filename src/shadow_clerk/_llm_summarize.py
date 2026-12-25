@@ -106,7 +106,7 @@ def _get_summary_format() -> str:
 def summarize(args: argparse.Namespace) -> None:
     """transcript から議事録を生成する。"""
     config = load_config()
-    provider = config.get("llm_provider") or "claude"
+    provider = args.provider or config.get("llm_provider") or "claude"
     if provider == "claude":
         client, model = None, config.get("claude_cli_model") or "haiku"
         logger.info("要約開始: provider=claude (cli_model=%s), mode=%s", model, args.mode)

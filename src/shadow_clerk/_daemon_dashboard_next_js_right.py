@@ -127,14 +127,18 @@ async function nxLoadRight(file,keepGen){
     sumGen:gen&&!s.content,hasSum:!!(f&&f.has_summary)};
   nxRenderRight();
 }
+/* 議事録を作れなかった会議 → {error, claude}。別の会議を見ている間に失敗しても、開いたときに分かるよう残す */
+const nxSumErr={};
 /* actions は始めたこと（始められなかったこと）を知らせるトーストに付けるボタン（[文言, 関数]） */
-async function nxGenSummary(f,...actions){
-  const file=f||nxState.cur;
+function nxGenSummary(f,...actions){return nxPostSummary({file:f||nxState.cur},...actions);}
+async function nxPostSummary(body,...actions){
+  const file=body.file;
   if(!file)return;
+  delete nxSumErr[file];
   try{
-    const d=await nxApi('/api/summary',{file});
+    const d=await nxApi('/api/summary',body);
     if(d.status!=='ok'){nxToast(d.message||I18N['nx.cmd_failed'],...actions);return;}
-    if(nxRt.file===file){nxRt.sumGen=true;nxRenderRight();}
+    if(nxRt.file===file){nxRt.sumGen=!nxSumErr[file];nxRenderRight();}  // 返事より先に失敗が届くことがある
     nxToast(I18N['nx.sum_started'],...actions);
   }catch(e){nxToast(I18N['nx.cmd_failed'],...actions);}
 }
@@ -173,9 +177,23 @@ function nxWithAttendees(html){
   const att=nxAttHtml(),m=/^\s*<h[1-3][^>]*>[\s\S]*?<\/h[1-3]>/.exec(html);
   return m?m[0]+att+html.slice(m[0].length):att+html;
 }
+function nxOnSummaryFailed(d){
+  nxSumErr[d.file]={error:d.error||'',claude:!!d.offer_claude};
+  const shown=nxRt.file===d.file&&nxState.rtab==='sum';
+  if(nxRt.file===d.file){nxRt.sumGen=false;nxRenderRight();}
+  nxToast(d.message,...(shown?[]:[[I18N['nx.sum_err_open'],()=>{nxState.rtab='sum';nxOpenFile(d.file);}]]));
+}
+function nxSumErrHtml(){
+  const e=nxSumErr[nxRt.file];
+  if(!e)return '';
+  return '<div class="empty"><div class="ic">⚠️</div><h3>'+nxEsc(I18N['nx.sum_err_h'])+'</h3><p>'+nxEsc(e.error).replace(/\n/g,'<br>')+'</p>'
+    +(e.claude?'<button class="cta" data-ra="gen-claude">'+nxEsc(I18N['nx.sum_claude'])+'</button><p class="hint">'+nxEsc(I18N['nx.sum_claude_note'])+'</p>':'')
+    +'<button class="cta ghost" data-ra="gen">'+nxEsc(I18N['nx.sum_retry'])+'</button></div>';
+}
 function nxSumHtml(){
   const r=nxRt,s=r.sum,f=nxFiles.find(x=>x.name===r.file);
   if(r.sumGen)return nxEmptyHtml('','nx.sum_gen_h','nx.sum_gen_p');
+  if(!s.content&&nxSumErr[r.file])return nxAttHtml()+nxSumErrHtml();
   if(!s.content){
     const btn=k=>'<button class="cta'+(k==='nx.sum_live_btn'?' ghost':'')+'" data-ra="gen">'+nxEsc(I18N[k])+'</button>';
     return nxAttHtml()+(f&&nxState.session&&nxIsLive(f)?nxEmptyHtml('⏳','nx.sum_live_h','nx.sum_live_p',btn('nx.sum_live_btn'))
@@ -183,7 +201,7 @@ function nxSumHtml(){
   }
   return '<div class="rtools"><button class="lbtn" data-ra="copy">'+nxEsc(I18N['nx.copy'])+'</button>'
     +'<button class="lbtn" data-ra="reload" title="'+nxEsc(I18N['nx.reload_title'])+'">'+nxEsc(I18N['nx.reload'])+'</button>'
-    +'<button class="lbtn" data-ra="regen">'+nxEsc(I18N['nx.regen'])+'</button>'+nxOpenLink(s.file)+'</div>'
+    +'<button class="lbtn" data-ra="regen">'+nxEsc(I18N['nx.regen'])+'</button>'+nxOpenLink(s.file)+'</div>'+nxSumErrHtml()
     +'<div class="doc">'+(s.html?'<div class="md-body">'+nxWithAttendees(s.html)+'</div>':nxAttHtml()+'<pre class="sumraw">'+nxEsc(s.content)+'</pre>')+'</div>';
 }
 function nxAiCol(title,tag,g,emptyKey){
@@ -227,7 +245,7 @@ function nxRenderRightPane(){
   const cur=nxState.cur||'',f=nxFiles.find(x=>x.name===cur);
   if(cur!==nxRt.file)nxLoadRight(cur);
   // 議事録ができてファイル一覧に has_summary が立ったら読み直す
-  else if(f&&f.has_summary&&!nxRt.hasSum&&nxRt.loaded){nxRt.hasSum=true;nxLoadRight(cur,true);}
+  else if(f&&f.has_summary&&!nxRt.hasSum&&nxRt.loaded){nxRt.hasSum=true;delete nxSumErr[cur];nxLoadRight(cur,true);}
   else nxRenderRight();
 }
 function nxOnRightClick(e){
@@ -235,6 +253,7 @@ function nxOnRightClick(e){
   if(!b)return;
   const a=b.dataset.ra;
   if(a==='gen')nxGenSummary();
+  else if(a==='gen-claude')nxPostSummary({file:nxRt.file,provider:'claude'});
   else if(a==='regen')nxConfirm({title:I18N['nx.sum_regen_title'],text:I18N['nx.sum_regen_text'],ok:I18N['nx.regen_ok'],onOk:nxGenSummary});
   else if(a==='reload')nxLoadRight(nxRt.file,true).then(()=>nxToast(I18N['nx.sum_reloaded']));
   else if(a==='copy')nxCopyText(nxRt.sum.content).then(ok=>nxToast(I18N[ok?'nx.sum_copied':'nx.copy_failed']));
@@ -284,9 +303,10 @@ function nxRightInit(){
   // 議事録の完了通知（現行と同じ alert、本文に summary-<stem>.md）。開いているファイルの議事録を名指ししたときだけ読み直す
   nxOn('alert',d=>{
     if(d.kind==='command_api_error'){if(d.message)alert(d.message);return;}
+    if(d.kind==='summary_failed'){nxOnSummaryFailed(d);return;}
     if(d.message){nxToast(d.message);nxLinkifyText(nxEl('nxToast'),nxUrlRe,nxUrlLink,'a,button');}
     const f=nxRt.file,sum=f&&f.replace(/^transcript-/,'summary-').replace(/\.txt$/,'.md');
-    if(sum&&(d.message||'').includes(sum))nxLoadRight(f,false);
+    if(sum&&(d.message||'').includes(sum)){delete nxSumErr[f];nxLoadRight(f,false);}
   });
   setInterval(nxPollConsole,10000);
 }

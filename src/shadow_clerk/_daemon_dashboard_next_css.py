@@ -139,6 +139,7 @@ main { display:flex; flex-direction:column; overflow:hidden; position:relative; 
 .rtabs button { flex:1; border:none; background:transparent; padding:10px; color:var(--muted); border-bottom:2px solid transparent; }
 .rtabs button.act { color:var(--text); border-bottom-color:var(--accent); }
 .empty p { color:var(--muted); font-size:12.5px; margin:0 0 16px; line-height:1.6; }
+.empty .cta + p { margin-top:6px; }
 .right .empty { text-align:center; padding:40px 12px; color:var(--text); font-size:13px; }
 .empty .ic { font-size:34px; } .empty h3 { margin:8px 0 4px; font-size:15px; }
 .spinner { width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%;

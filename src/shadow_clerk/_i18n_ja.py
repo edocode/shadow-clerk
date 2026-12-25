@@ -30,8 +30,6 @@ STRINGS_JA: dict[str, str] = {
     "rec.voice_cmd_fail": "  コマンドを聞き取れませんでした: {text} (confidence={confidence})",
     "rec.auto_summary_start": "  自動要約生成中: {src} → {dst}",
     "rec.auto_summary_done": "  自動要約完了: {name}",
-    "rec.auto_summary_fail": "  自動要約失敗: {error}",
-    "rec.auto_summary_timeout": "  自動要約タイムアウト",
     "rec.ptt_on": "[PTT] コマンドモード ON ({vkey} pressed)",
     "rec.ptt_off": "[PTT] コマンドモード OFF ({vkey} released)",
 

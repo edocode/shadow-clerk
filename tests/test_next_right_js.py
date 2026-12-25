@@ -165,6 +165,28 @@ sse('alert',{message:'議事録を生成しました: summary-20261029.md'});awa
 out.sumGenOther=els.nxRightBody.innerHTML;
 sse('alert',{message:'議事録を生成しました: '+sumName});await settle();
 out.sumGenMine=els.nxRightBody.innerHTML;
+/* 作れなかったら待ちの表示をやめて理由を出す。別の会議を見ていても、開いたときに残っている */
+delete MOCK.summary[FILES.files[0]];
+nxOnRightClick(ev('ra','gen'));await settle();
+const fail=(file,error)=>sse('alert',{kind:'summary_failed',file,error,message:'作れない: '+error});
+fail(FILES.files[1],'ほか');await settle();
+out.failOther=[els.nxRightBody.innerHTML,els.nxToast.children.map(c=>c.textContent).slice(-2)];
+fail(FILES.files[0],'<b>なし\nヒント');await settle();
+out.failMine=els.nxRightBody.innerHTML;
+sse('alert',{kind:'summary_failed',file:FILES.files[0],error:'モデルなし',message:'作れない',offer_claude:true});await settle();
+out.offer=els.nxRightBody.innerHTML;posts.length=0;
+nxOnRightClick(ev('ra','gen-claude'));await settle();
+out.offerPost=posts.slice();out.offerGen=els.nxRightBody.innerHTML;
+nxOnRightClick(ev('ra','gen'));await settle();
+out.failRetry=els.nxRightBody.innerHTML;
+MOCK.summary[FILES.files[0]]={file:sumName,content:'# 済',html:'<h1>済</h1>'};
+sse('alert',{message:'議事録を生成しました: '+sumName});await settle();
+fail(FILES.files[0],'再作成');await settle();
+out.failRegen=els.nxRightBody.innerHTML;
+sse('alert',{message:'議事録を生成しました: '+sumName});await settle();
+out.failCleared=els.nxRightBody.innerHTML;
+nxOpenFile(FILES.files[1]);await settle();out.failSeenLater=els.nxRightBody.innerHTML;
+delete nxSumErr[FILES.files[1]];nxOpenFile(FILES.files[0]);await settle();
 /* alert の本文の https:// の URL はリンクにする（別タブ・opener なし）。トーストの中だけ、a と button は飛ばす */
 {const calls=[];const orig=nxLinkifyText;nxLinkifyText=(...a)=>calls.push(a);
 sse('alert',{message:'議事録を公開しました https://x.test/a/b を見てください'});await settle();nxLinkifyText=orig;
@@ -324,6 +346,21 @@ def main() -> None:
     check("ほかの議事録の alert では待ちの表示を消さない", ja["nx.sum_gen_h"] in out["sumGenOther"], out["sumGenOther"][:200])
     check("開いているファイルの議事録の alert で読み直す", ja["nx.sum_gen_h"] not in out["sumGenMine"]
           and "<h1>済</h1>" in out["sumGenMine"], out["sumGenMine"][:200])
+    gen, err = ja["nx.sum_gen_h"], ja["nx.sum_err_h"]
+    check("ほかの会議の失敗では待ちの表示を消さず、その会議を開くボタンを出す", gen in out["failOther"][0]
+          and out["failOther"][1] == ["作れない: ほか", ja["nx.sum_err_open"]], repr(out["failOther"])[:300])
+    check("失敗したら待ちの表示をやめ、理由と作るボタンを出す", gen not in out["failMine"] and err in out["failMine"]
+          and "&lt;b&gt;なし<br>ヒント" in out["failMine"] and 'data-ra="gen"' in out["failMine"], out["failMine"][:300])
+    check("API の設定がないときだけ「Claude で作る」を出す", 'data-ra="gen-claude"' in out["offer"]
+          and ja["nx.sum_claude_note"] in out["offer"] and "gen-claude" not in out["failMine"], out["offer"][:400])
+    check("Claude で作る は provider を付けて POST", out["offerPost"] == [["/api/summary", {"file": _DAILY, "provider": "claude"}]]
+          and gen in out["offerGen"], repr(out["offerPost"]))
+    check("作り直すと理由を消して待ちの表示", gen in out["failRetry"] and err not in out["failRetry"], out["failRetry"][:200])
+    check("作り直しの失敗は、今の議事録の上に理由を出す", err in out["failRegen"] and "再作成" in out["failRegen"]
+          and "<h1>済</h1>" in out["failRegen"], out["failRegen"][:400])
+    check("できあがったら理由を消す", err not in out["failCleared"] and "<h1>済</h1>" in out["failCleared"], out["failCleared"][:300])
+    check("見ていない会議の失敗も、開いたときに分かる", err in out["failSeenLater"] and "ほか" in out["failSeenLater"],
+          out["failSeenLater"][:300])
     check("議事録を始められなくても「元に戻す」を残す", out["sumFailToast"] == ["作れません", "元に戻す"], repr(out["sumFailToast"]))
     check("議事録があればツールと本文", all(k in out["sumDone"] for k in ('data-ra="copy"', 'data-ra="reload"', 'data-ra="regen"',
           "/api/file?name=summary-202610301712%40", "<h1>週次定例</h1>")), out["sumDone"][:400])

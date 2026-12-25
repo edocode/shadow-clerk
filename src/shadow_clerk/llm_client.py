@@ -182,6 +182,10 @@ def main() -> None:
         "--existing", default=None, help="既存の summary ファイルパス (update モード用)"
     )
 
+    summarize_parser.add_argument(
+        "--provider", choices=["claude", "api"], default=None, help="この回だけ使う LLM（省略時は llm_provider の設定）"
+    )
+
     # spell-check
     subparsers.add_parser(
         "spell-check", help="stdin のテキストを誤字訂正して stdout に出力"
