@@ -913,6 +913,8 @@ clerk-util summarize 20260425 --mode full          # A given date
 
 When `auto_summary` is on and the [AI Console](#ai-console) is running at meeting end, the minutes are written by the assistant in the console instead (`auto_summary_via_console`, on by default); otherwise the configured LLM writes them. The assistant is restarted for each meeting; when you switch to the next meeting, the previous meeting's minutes are written in the background by that meeting's own assistant (resumed with `claude -p --resume`), falling back to the configured LLM if that fails. Only `claude` can be resumed this way; with other assistants the configured LLM writes the previous meeting's minutes.
 
+If the minutes cannot be written, the dashboard shows the reason. With `llm_provider: api` but no `api_endpoint` or `api_model`, and the `claude` command available, it also offers **Write with Claude** (this sends the transcript to Claude, for that time only; your settings do not change).
+
 Minutes are saved next to their transcript as `summary-YYYYMMDD.md` (`summary-YYYYMMDDHHMM@Title.md` for a meeting; see [File structure](#file-structure)). Put a `summary_template.md` in the data directory to use your own minutes format.
 
 ### AI Console

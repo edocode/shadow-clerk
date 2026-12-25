@@ -46,9 +46,12 @@ def _other_meeting_active(transcript_path: str) -> bool:
     return bool(active) and os.path.basename(active) != os.path.basename(transcript_path)
 
 
-def regenerate_summary(recorder: Any, transcript_path: str) -> str:
-    """作り直しを始め、使った作り方 ("console" / "llm") を返す。アシスタントを使えなければ LLM に落とす"""
-    use_console = summary_method(transcript_path) == "console"
+def regenerate_summary(recorder: Any, transcript_path: str, provider: str | None = None) -> str:
+    """作り直しを始め、使った作り方 ("console" / "llm") を返す。アシスタントを使えなければ LLM に落とす。
+
+    provider は画面で選んだ、この回だけ使う LLM（あればアシスタントには頼まない）
+    """
+    use_console = provider is None and summary_method(transcript_path) == "console"
     if use_console and _other_meeting_active(transcript_path):
         use_console = False
         logger.info("会議中のため、別の会議の議事録は LLM で再生成します")
@@ -61,6 +64,6 @@ def regenerate_summary(recorder: Any, transcript_path: str) -> str:
         except Exception as e:  # pylint: disable=broad-except
             logger.warning("AI コンソールへの再生成依頼に失敗: %s", e, exc_info=e)
         logger.info("AI コンソールを使えないので LLM で議事録を作り直します")
-    threading.Thread(target=recorder._auto_summarize, args=(transcript_path,),
+    threading.Thread(target=recorder._auto_summarize, args=(transcript_path, provider) if provider else (transcript_path,),
                      name="regen-summary", daemon=True).start()
     return "llm"

@@ -118,7 +118,7 @@ clerk-daemon に統合された Web ダッシュボード。ブラウザから t
   - `/api/config` — 設定を更新（config.yaml に書き込み）
   - `/api/audio-devices/refresh` — 音声デバイスの再検出をリクエスト（次の監視ティックでキャプチャスレッドが両ストリームを閉じて再列挙、一瞬中断する）
   - `/api/glossary` — 用語集を更新
-  - `/api/summary` — 議事録を生成・更新
+  - `/api/summary` — 議事録を生成・更新（`{file, provider?}`。`provider: "claude"` はこの回だけ `claude -p` で作り、アシスタントには頼まない）。LLM での生成が失敗したら（会議終了時の自動生成も）SSE の `alert` で `{kind: "summary_failed", file, error, message, offer_claude}` を送る。`offer_claude` は `llm_provider: api` で `api_endpoint` か `api_model` が無く、`claude` コマンドがあるときだけ true
   - `/api/summary/notify` — 議事録生成完了通知を SSE で配信
   - `/api/transcript/delete` — 行削除
   - `/api/transcript/delete-file` — ファイル削除

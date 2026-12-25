@@ -895,6 +895,8 @@ clerk-util summarize 20260425 --mode full          # 日付指定
 
 `auto_summary` が有効で、会議終了時に [AI コンソール](#ai-コンソール)が動いていれば、議事録はコンソールのアシスタントが書く（`auto_summary_via_console`、既定で有効）。動いていなければ設定した LLM が書く。アシスタントは会議ごとに起動し直し、次の会議へ切り替えたときの前の会議の議事録は、その会議のアシスタントが裏で（`claude -p --resume` で）書く。失敗したら設定した LLM が書く。この引き継ぎは `claude` だけで、ほかのアシスタントでは前の会議の議事録を設定した LLM が書く。
 
+議事録を作れなかったときは、理由をダッシュボードに出す。`llm_provider: api` で `api_endpoint` か `api_model` が無く、`claude` コマンドが使えるなら、**Claude で作る**も選べる（文字起こしを Claude に送る。その回だけで、設定は変わらない）。
+
 議事録は transcript と同じフォルダに `summary-YYYYMMDD.md`（会議なら `summary-YYYYMMDDHHMM@会議名.md`）として保存される（[ファイル構成](#ファイル構成)参照）。データディレクトリに `summary_template.md` を置くと、議事録の書式をそれに合わせられる。
 
 ### AI コンソール

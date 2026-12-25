@@ -332,7 +332,7 @@ es.addEventListener('response',e=>{
     document.getElementById('resp').classList.add('show');}
 });
 es.addEventListener('alert',e=>{
-  const d=JSON.parse(e.data);if(d.message){alert(d.message);if(d.kind!=='command_api_error'){loadS(curFile);openSumPane();}}
+  const d=JSON.parse(e.data);if(d.offer_claude){offerClaudeSummary(d);return;}if(d.message){alert(d.message);if(d.kind!=='command_api_error'){loadS(curFile);openSumPane();}}
 });
 // 会議終了時に仮登録を本登録した。見ている会議なら書き換わった transcript を読み直す
 es.addEventListener('provisional_applied',e=>{
@@ -445,6 +445,12 @@ async function genSummary(){
     const el=document.getElementById('sp');
     if(el)el.innerHTML='<div class="summary-empty"><div style="color:var(--muted)">'+esc(I18N['dash.summary_started']||'Generating...')+'</div></div>';
   }catch(e){}
+}
+/* API の設定がなくて議事録を作れなかった。この回だけ Claude で作るかを確かめる */
+async function offerClaudeSummary(d){
+  if(!confirm(d.message+'\\n\\n'+I18N['dash.summary_ask_claude'])){loadS(curFile);openSumPane();return;}
+  try{await fetch('/api/summary',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({file:d.file,provider:'claude'})});showToast(I18N['dash.summary_started']||'');}catch(e){alert(String(e));}
 }
 async function regenSummary(){
   if(!confirm(I18N['dash.summary_regen_confirm']))return;

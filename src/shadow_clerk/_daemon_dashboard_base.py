@@ -639,7 +639,9 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
         if not transcript_path or not os.path.exists(transcript_path):
             self._send_json({"status": "error", "message": t("dash.transcript_not_found")})
             return
-        method = regenerate_summary(self.recorder, transcript_path)
+        # API の設定がないときに画面で「Claude で作る」を選んだ
+        provider = "claude" if data.get("provider") == "claude" else None
+        method = regenerate_summary(self.recorder, transcript_path, provider)
         logger.info("ダッシュボード: 要約生成 method=%s, file=%s", method, os.path.basename(transcript_path))
         self._send_json({"status": "ok", "method": method, "message": t("dash.summary_generation_started")})
 

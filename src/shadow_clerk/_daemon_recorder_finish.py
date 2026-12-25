@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -15,6 +16,19 @@ from shadow_clerk._daemon_console_meeting import request_summary_from_console, s
 from shadow_clerk._daemon_provisional_naming import apply_provisional
 
 logger = logging.getLogger("shadow-clerk")
+
+
+def _last_error(stderr: str) -> str:
+    """stderr の最後のエラー（字下げで続く補足の行を含む）。前のログやトレースバックは除く"""
+    lines = stderr.strip().splitlines()
+    start = max((i for i, ln in enumerate(lines) if not ln.startswith(" ")), default=0)
+    return "\n".join(lines[start:])[:500]
+
+
+def _can_offer_claude(config: dict) -> bool:
+    """API の設定が足りず、代わりに claude コマンドで議事録を作れるか"""
+    return (config.get("llm_provider") == "api" and not (config.get("api_endpoint") and config.get("api_model"))
+            and shutil.which(config.get("claude_cli_path") or "claude") is not None)
 
 
 class _RecorderFinishMixin:
@@ -78,8 +92,17 @@ class _RecorderFinishMixin:
             logger.warning("AI Console の自動起動に失敗: %s", e, exc_info=e)
             return False
 
-    def _auto_summarize(self, transcript_path: str) -> None:
-        """会議終了時に自動で議事録を生成する"""
+    def _notify_summary_failed(self, transcript_path: str, name: str, error: str, provider: str | None) -> None:
+        """作れなかったことと理由を画面に知らせる。知らせないと「作っています」のまま気づけない"""
+        logger.warning("自動要約失敗: %s", error)
+        if hasattr(self, "_file_watcher"):
+            self._file_watcher._broadcast("alert", json.dumps(
+                {"kind": "summary_failed", "file": os.path.basename(transcript_path), "error": error,
+                 "offer_claude": provider is None and _can_offer_claude(load_config()),
+                 "message": t("dash.alert_summary_failed", name=name, error=error)}, ensure_ascii=False))
+
+    def _auto_summarize(self, transcript_path: str, provider: str | None = None) -> None:
+        """LLM で議事録を生成する。provider はこの回だけ使う LLM（None なら設定どおり）"""
         basename = os.path.basename(transcript_path)
         tn = TranscriptName.parse(basename)
         if tn is None:
@@ -113,9 +136,11 @@ class _RecorderFinishMixin:
             "--file", source_path,
             "--output", summary_path,
         ]
+        if provider:
+            cmd += ["--provider", provider]
 
         src_name = os.path.basename(source_path)
-        logger.info("要約実行: provider=api, %s → %s", src_name, summary_name)
+        logger.info("要約実行: provider=%s, %s → %s", provider or config.get("llm_provider", "claude"), src_name, summary_name)
         logger.info(t("rec.auto_summary_start", src=src_name, dst=summary_name))
 
         try:
@@ -132,10 +157,10 @@ class _RecorderFinishMixin:
                         {"message": t("dash.alert_summary_done", name=summary_name)},
                         ensure_ascii=False))
             else:
-                logger.warning("自動要約失敗: %s", result.stderr.strip())
-                logger.info(t("rec.auto_summary_fail", error=result.stderr.strip()[:100]))
+                logger.debug("自動要約の stderr: %s", result.stderr.strip())
+                self._notify_summary_failed(transcript_path, summary_name,
+                                            _last_error(result.stderr) or f"exit {result.returncode}", provider)
         except subprocess.TimeoutExpired:
-            logger.warning("自動要約タイムアウト")
-            logger.info(t("rec.auto_summary_timeout"))
-        except Exception as e:
-            logger.warning("自動要約エラー: %s", e)
+            self._notify_summary_failed(transcript_path, summary_name, t("dash.summary_timeout"), provider)
+        except Exception as e:  # pylint: disable=broad-except
+            self._notify_summary_failed(transcript_path, summary_name, str(e), provider)

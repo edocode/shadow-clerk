@@ -30,8 +30,6 @@ STRINGS_EN: dict[str, str] = {
     "rec.voice_cmd_fail": "  Could not recognize command: {text} (confidence={confidence})",
     "rec.auto_summary_start": "  Generating summary: {src} -> {dst}",
     "rec.auto_summary_done": "  Summary complete: {name}",
-    "rec.auto_summary_fail": "  Summary failed: {error}",
-    "rec.auto_summary_timeout": "  Summary timed out",
     "rec.ptt_on": "[PTT] Command mode ON ({vkey} pressed)",
     "rec.ptt_off": "[PTT] Command mode OFF ({vkey} released)",
 
