@@ -13,6 +13,7 @@ from shadow_clerk._llm_config import (LlmClientError, load_config, get_api_clien
                                       chat_completion)
 from shadow_clerk._daemon_speaker_roster import load_roster, roster_prompt_block
 from shadow_clerk._llm_glossary import load_glossary_for_summary
+from shadow_clerk._transcript_layout import is_only_markers
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain import Summary
 
@@ -125,7 +126,7 @@ def summarize(args: argparse.Namespace) -> None:
     except FileNotFoundError:
         raise LlmClientError(t("err.transcript_not_found", path=transcript_path)) from None
 
-    if not transcript.strip():
+    if is_only_markers(transcript.splitlines()):
         raise LlmClientError(t("err.transcript_empty"))
 
     attendees_block = _load_context_block(transcript_path, transcript, config)

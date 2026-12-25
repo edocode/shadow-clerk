@@ -15,7 +15,7 @@ from shadow_clerk._daemon_dashboard_base import transcript_file, transcript_path
 from shadow_clerk._daemon_config import load_config
 from shadow_clerk._daemon_constants import SESSION_FILE
 from shadow_clerk.domain import TranscriptRewrite, meeting_start_marker
-from shadow_clerk._transcript_layout import carry_shots, shot_refs
+from shadow_clerk._transcript_layout import carry_shots, is_only_markers, shot_refs
 from shadow_clerk._transcript_name import TranscriptName
 
 logger = logging.getLogger("shadow-clerk")
@@ -396,8 +396,7 @@ class _DashboardHandlerOps:
     @staticmethod
     def _is_only_markers(lines: list[str]) -> bool:
         """行リストが空またはマーカー行・空行のみか判定"""
-        marker_re = re.compile(r"^---\s.*\s---\s*$")
-        return all(marker_re.match(line.strip()) or not line.strip() for line in lines)
+        return is_only_markers(lines)
 
     def _check_and_cleanup_empty_transcript(self, t_path: str) -> list[str]:
         """transcript が空またはマーカー行のみの場合、関連ファイルごと削除。削除ファイル名リスト返却。"""

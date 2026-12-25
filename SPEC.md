@@ -936,7 +936,7 @@ talk_stop_words: [待って, ストップ, 止めて, やめて, stop, wait, hol
 
 - clerk-daemon 起動時に config.yaml を読み込み、CLI 引数が未指定の場合のみ `default_model`、`default_language`、`output_directory` を適用する
 - `start meeting` 実行時に `auto_translate: true` なら翻訳を自動開始する
-- `end meeting` 実行時に `auto_translate` の翻訳を停止し、`auto_summary: true` なら議事録を自動生成する
+- `end meeting` 実行時に `auto_translate` の翻訳を停止し、`auto_summary: true` なら議事録を自動生成する。発言の行が無い（マーカー行だけの）会議では作らない。`POST /api/summary` もエラーを返す
 
 ## 依存関係
 

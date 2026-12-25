@@ -20,7 +20,7 @@ from shadow_clerk._daemon_summary_regen import regenerate_summary
 from shadow_clerk._daemon_dashboard_html import _HTML_TEMPLATE
 from shadow_clerk._daemon_dashboard_next_html import _NEXT_HTML_TEMPLATE
 from shadow_clerk._transcript_attendees import read_attendees
-from shadow_clerk._transcript_layout import TranscriptLayout
+from shadow_clerk._transcript_layout import TranscriptLayout, has_speech
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk._markdown import render_markdown
 from shadow_clerk.domain import ConsoleRole
@@ -654,6 +654,9 @@ class _DashboardHandlerBase(BaseHTTPRequestHandler):
             transcript_path = self.recorder.output_path
         if not transcript_path or not os.path.exists(transcript_path):
             self._send_json({"status": "error", "message": t("dash.transcript_not_found")})
+            return
+        if not has_speech(transcript_path):
+            self._send_json({"status": "error", "message": t("dash.summary_no_speech")})
             return
         # API の設定がないときに画面で「Claude で作る」を選んだ
         provider = "claude" if data.get("provider") == "claude" else None

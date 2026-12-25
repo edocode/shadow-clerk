@@ -270,3 +270,20 @@ def _listdir(path: str) -> list[str]:
         return os.listdir(path)
     except OSError:
         return []
+
+
+_MARKER_RE = re.compile(r"^---\s.*\s---$")
+
+
+def is_only_markers(lines: Iterable[str]) -> bool:
+    """会議開始・終了などのマーカー行と空行だけか（空も含む）"""
+    return all(not (s := line.strip()) or _MARKER_RE.match(s) for line in lines)
+
+
+def has_speech(path: str) -> bool:
+    """transcript に発言の行があるか。ファイルが無ければ False"""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return not is_only_markers(f)
+    except FileNotFoundError:
+        return False

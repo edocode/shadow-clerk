@@ -40,6 +40,7 @@ STRINGS_EN_MEETING: dict[str, str] = {
     "cfg.ai_reference_dirs_ph": "e.g. sharable\n~/work/product",
     "cfg.ai_reference_dirs_warn": "During a meeting the AI assistant starts in that meeting's folder and may also read these folders (in every meeting). Relative paths start at the data folder.",
     "dash.move_recording_meeting": "A meeting that is being recorded cannot be moved to another category. End the meeting first",
+    "dash.summary_no_speech": "Nothing has been said yet, so there are no minutes to make",
     "dash.config_broken": "config.yaml is not valid YAML, so it was not overwritten. Fix the file, then save again",
     "dash.rename_recording_meeting": "A meeting that is being recorded cannot be renamed. End the meeting first",
     "dash.rename_translating": "Translation of this meeting is still running. Rename it after it finishes",

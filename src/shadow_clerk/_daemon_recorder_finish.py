@@ -9,6 +9,7 @@ import sys
 import threading
 
 from shadow_clerk.i18n import t
+from shadow_clerk._transcript_layout import has_speech
 from shadow_clerk._transcript_name import TranscriptName
 from shadow_clerk.domain.meeting_config import MeetingConfig
 from shadow_clerk._daemon_config import load_config
@@ -46,8 +47,12 @@ class _RecorderFinishMixin:
                 {"message": t("dash.alert_provisional_applied", message=message),
                  "file": os.path.basename(transcript_path)}, ensure_ascii=False))
         config = load_config()
-        if config.get("auto_summary"):
+        if not config.get("auto_summary"):
+            return
+        if has_speech(transcript_path):
             self._start_auto_summary(config, transcript_path)
+        else:
+            logger.info("発言が無いので議事録を作りません: %s", transcript_path)
 
     def _start_auto_summary(self, config: dict, transcript_path: str) -> None:
         """議事録を誰に作らせるか決める。
